@@ -1,0 +1,17 @@
+node_modules/
+dist/
+release/
+artifacts/
+*.tsbuildinfo
+src-tauri/target/
+output/
+native-engine/cache/
+native-engine/runtime/
+media-tools/cache/
+media-tools/extracted/
+media-tools/runtime/
+url-tools/cache/
+url-tools/runtime/
+src-tauri/gen/schemas/
+windows-thumbnail/package/
+.playwright-cli/
