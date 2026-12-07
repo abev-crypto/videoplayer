@@ -1,0 +1,10 @@
+.screenshot-settings{margin-top:24px;border-top:1px solid #3b4650;padding-top:12px}
+.screenshot-settings h2{font-size:12px;font-weight:500;margin:0 0 8px}
+.screenshot-folder>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;min-width:0}
+.screenshot-folder input{width:100%;min-width:160px}
+.screenshot-parts{display:grid;gap:5px;padding:12px 0}
+.screenshot-part{display:flex;align-items:center;gap:6px}
+.screenshot-part>span{width:15px;color:#85939f;font:10px var(--mono)}
+.screenshot-part select,.screenshot-parts>select{flex:1}
+.screenshot-part>button{width:24px;padding:0}
+.screenshot-preview{display:block;padding:10px;background:#202a33;border:1px solid #43515e;margin-top:12px;overflow-wrap:anywhere;font:11px var(--mono);user-select:text}

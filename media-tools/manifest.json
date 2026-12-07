@@ -1,0 +1,24 @@
+{
+  "name": "FFmpeg / FFprobe",
+  "version": "n9.0.2-49-gc179411bbb-20261111",
+  "license": "GPL-3.0-or-later",
+  "distributionScope": "private/internal; public corresponding-source package not prepared",
+  "asset": "ffmpeg-n9.0.2-49-gc179411bbb-win64-gpl-shared-9.0.zip",
+  "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-11-12-39/ffmpeg-n9.0.2-49-gc179411bbb-win64-gpl-shared-9.0.zip",
+  "archiveSha256": "3912db507cb7b4898a9010ae90946cb335d4d30f53c7d0d410b28d64664ec483",
+  "archiveDirectory": "ffmpeg-n9.0.2-49-gc179411bbb-win64-gpl-shared-9.0",
+  "source": "https://github.com/FFmpeg/FFmpeg/tree/c179411bbb2864cc71323d3055acda25d5c2aace",
+  "recipes": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/c9fe5114060e507409f7ee07edfd82efaf25d767",
+  "files": {
+    "ffmpeg.exe": "a62a3777c700f4a777d3cc0c234f71daf85aedbd7def5f354744ac23f6485a8a",
+    "ffprobe.exe": "432ecbbad1a915bce40854a1b7e5dcc9852843a3cd456223ff53d5a391af3a89",
+    "avcodec-63.dll": "fbf10f7f056cd116fb3fe2cae0fb529272a1d7ab476a6af63b1ab9f9735ed628",
+    "avdevice-63.dll": "3cfb97d99ab2ddb1670c9959484c4fc402aabb19a5c7865c1f7b6d1da0660015",
+    "avfilter-12.dll": "543e2b104e91f16dd2e1325bfe59cc48cb80db1977ec31b806326a68bc5a2113",
+    "avformat-63.dll": "1ee2c6776810c0cc5c1a1b6aa878350833edc04369f1c5118a43f69454d12607",
+    "avutil-61.dll": "b39d23057338f289319d4efc5045261c6959ed71cfa7df6506a97bb3b75117aa",
+    "swresample-7.dll": "ad3edb6bc3a58eb87a998990c71d5aa475064664c22338e1b8f63efdbbbfb0db",
+    "swscale-10.dll": "96441680dbd00a8194d1ebc54575a369aa264bcf3dc042442bdf6dd80a8bca52"
+  },
+  "licenseSha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+}

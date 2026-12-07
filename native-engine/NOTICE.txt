@@ -1,0 +1,18 @@
+Videotape uses the unmodified LGPL build of libmpv 0.42.0 for local native playback.
+It is loaded dynamically; no source video is reencoded for ordinary playback.
+
+mpv copyright its respective contributors.
+License: GNU Lesser General Public License version 2.1 or later; see LICENSE.LGPL.
+Upstream release, source, build files and component attribution:
+https://github.com/mpv-player/mpv/releases/tag/v0.42.0
+https://github.com/mpv-player/mpv/tree/v0.42.0
+https://github.com/mpv-player/mpv/blob/v0.42.0/Copyright
+https://github.com/mpv-player/mpv/tree/v0.42.0/.github/workflows
+
+This local runtime is the official Windows x64 LGPL CI artifact. Its exact archive
+and DLL hashes are recorded in manifest.json. Videotape does not modify the library.
+The libmpv C API headers and matching source are available from the release above.
+
+Videotape's browser UI, Rust application code and Explorer component are separate
+from this library. Removing the mpv directory selects the existing browser
+playback fallback; that fallback has a narrower decoder range.

@@ -1,0 +1,44 @@
+{
+  "ytDlpVersion": "2026.10.26",
+  "denoVersion": "2.9.8",
+  "downloads": [
+    {
+      "name": "yt-dlp.exe",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp.exe",
+      "sha256": "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d"
+    },
+    {
+      "name": "deno.zip",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip",
+      "sha256": "cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf"
+    },
+    {
+      "name": "yt-dlp-LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.10.26/LICENSE",
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+    },
+    {
+      "name": "yt-dlp-THIRD-PARTY.txt",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.10.26/THIRD_PARTY_LICENSES.txt",
+      "sha256": "472aefe951c7db35e1657c1d13fd337140511ed6f2b329205105ad441c5a02b7"
+    },
+    {
+      "name": "deno-LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.8/LICENSE.md",
+      "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588"
+    },
+    {
+      "name": "V8-LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/v8/v8/14.8.173/LICENSE",
+      "sha256": "6ab33af8774a0f396ee3aeeb761e3229057682d6f9fa7f572e390c2cb3a6e509"
+    }
+  ],
+  "files": {
+    "yt-dlp.exe": "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",
+    "yt-dlp-LICENSE.txt": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+    "yt-dlp-THIRD-PARTY.txt": "472aefe951c7db35e1657c1d13fd337140511ed6f2b329205105ad441c5a02b7",
+    "deno-LICENSE.txt": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588",
+    "deno.exe": "924397800533d3eb0ed0c889b20ad70e18b970d93acd8135bc043f425e528266",
+    "V8-LICENSE.txt": "6ab33af8774a0f396ee3aeeb761e3229057682d6f9fa7f572e390c2cb3a6e509"
+  }
+}

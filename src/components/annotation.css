@@ -1,0 +1,29 @@
+.annotation-pen { position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none }
+.annotation-layer.is-editing,.annotation-layer.is-editing :is(.annotation-text,.annotation-pen){user-select:none;touch-action:none}
+.annotation-text.is-selected{outline:1px dashed var(--accent,#bddeb0);outline-offset:2px}
+.annotation-text,.annotation-inline-editor.ui-input{display:block;padding:0;margin:0;border:0;border-radius:0;background:transparent;font-family:"Yu Gothic UI",sans-serif;font-weight:600;line-height:1.2;white-space:pre;text-align:left;text-shadow:0 1px 3px #000,0 0 2px #000}
+.annotation-layer .annotation-text.ui-button{min-height:0;min-width:0;border:0;border-radius:0;background:transparent}
+.annotation-layer .annotation-text.ui-button:hover{background:transparent}
+.annotation-inline-editor.ui-input{min-width:0;min-height:0;max-width:none;max-height:none;outline:1px solid var(--accent,#bddeb0);outline-offset:2px;resize:none;overflow:hidden;user-select:text;touch-action:auto;z-index:15;box-sizing:content-box}
+.annotation-text-frame{position:absolute;pointer-events:none;border:1px dashed var(--accent,#bddeb0);z-index:13}
+.annotation-resize.ui-button{position:absolute;width:18px;height:18px;padding:0;pointer-events:auto;transform:translate(-50%,-50%);touch-action:none;background:transparent;border:0}
+.annotation-resize.ui-button::after{content:"";position:absolute;inset:5px;border:1px solid var(--accent,#bddeb0);background:var(--control-bg,#1a252bcc);border-radius:1px}
+.annotation-resize.is-nw{left:0;top:0;cursor:nwse-resize}.annotation-resize.is-ne{left:100%;top:0;cursor:nesw-resize}.annotation-resize.is-sw{left:0;top:100%;cursor:nesw-resize}.annotation-resize.is-se{left:100%;top:100%;cursor:nwse-resize}
+.annotation-selection-box{position:absolute;border:1px solid var(--accent,#bddeb0);background:#a4c9e626;pointer-events:none;z-index:12}
+.annotation-layer.is-editing:has(.annotation-pen) { touch-action:none }
+.annotation-tools { position:absolute;left:8px;bottom:10px;z-index:9;display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:calc(100% - 16px);padding:6px;border:1px solid #ffffff25;border-radius:5px;background:#192027ed;color:#e0e5e7;font-size:10px }
+/* Editing pins immersive controls open; keep the palette above that overlay stack. */
+.app.is-immersive .annotation-tools { bottom:calc(var(--bottom-size,72px) + 10px) }
+.app.is-immersive.tools-open:not(.is-floating) .annotation-tools { bottom:calc(var(--bottom-size,72px) + 46px) }
+.app.is-immersive.is-floating .annotation-tools { bottom:92px }
+.annotation-tools .numeric-slider{width:auto;gap:3px}
+.annotation-tools .numeric-slider>.ui-range{width:62px}
+.annotation-list { border-top:1px solid #ffffff18;padding:6px 0;margin-bottom:8px;font-size:11px }
+.annotation-list summary { cursor:pointer;color:var(--muted) }
+.annotation-list ol { margin:6px 0 0;padding:0;list-style:none;max-height:220px;overflow:auto }
+.annotation-list li { display:flex;gap:5px;align-items:center;padding:5px 0;border-top:1px solid #ffffff0c }
+.annotation-list .annotation-list-jump { min-width:0;flex:1;text-align:left;display:grid;gap:3px }
+.annotation-list-jump span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.annotation-list-jump time { font-family:var(--mono);font-size:10px;color:var(--muted) }
+.annotation-list .numeric-slider{width:auto;gap:3px}.annotation-list .numeric-slider>.ui-range{width:42px}
+.annotation-target{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border:1px solid var(--accent,#93b5c8);color:var(--accent,#b8d3e3);font:700 11px/1 sans-serif;user-select:none}

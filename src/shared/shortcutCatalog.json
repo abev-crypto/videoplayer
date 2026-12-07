@@ -1,0 +1,166 @@
+{
+  "play": {
+    "label": "Play / pause",
+    "key": "Space"
+  },
+  "reverse": {
+    "label": "Reverse / forward",
+    "key": "R"
+  },
+  "stepBack": {
+    "label": "Previous frame",
+    "key": "ArrowLeft"
+  },
+  "stepForward": {
+    "label": "Next frame",
+    "key": "ArrowRight"
+  },
+  "seekBack": {
+    "label": "Skip backward",
+    "key": "Shift+ArrowLeft"
+  },
+  "seekForward": {
+    "label": "Skip forward",
+    "key": "Shift+ArrowRight"
+  },
+  "seekLargeBack": {
+    "label": "Back 60 seconds",
+    "key": "Ctrl+ArrowLeft"
+  },
+  "seekLargeForward": {
+    "label": "Forward 60 seconds",
+    "key": "Ctrl+ArrowRight"
+  },
+  "setIn": {
+    "label": "Set In",
+    "key": "I"
+  },
+  "setOut": {
+    "label": "Set Out",
+    "key": "O"
+  },
+  "loop": {
+    "label": "Loop interval",
+    "key": "L"
+  },
+  "start": {
+    "label": "Interval start",
+    "key": "Home"
+  },
+  "end": {
+    "label": "Interval last frame",
+    "key": "End"
+  },
+  "markerAdd": {
+    "label": "Add marker",
+    "key": "M"
+  },
+  "markerNext": {
+    "label": "Next marker",
+    "key": "Shift+M"
+  },
+  "markerPrevious": {
+    "label": "Previous marker",
+    "key": "Ctrl+Shift+M"
+  },
+  "notes": {
+    "label": "Open notes",
+    "key": "Ctrl+M"
+  },
+  "annotationNext": {
+    "label": "Next annotation",
+    "key": "C"
+  },
+  "annotationPrevious": {
+    "label": "Previous annotation",
+    "key": "Shift+C"
+  },
+  "undo": {
+    "label": "Undo review",
+    "key": "Ctrl+Z"
+  },
+  "redo": {
+    "label": "Redo review",
+    "key": "Ctrl+Shift+Z"
+  },
+  "revertSeek": {
+    "label": "Previous seek position",
+    "key": "Shift+Backspace"
+  },
+  "copy": {
+    "label": "Copy current frame",
+    "key": "Ctrl+C"
+  },
+  "jump": {
+    "label": "Go to time / frame",
+    "key": "G"
+  },
+  "speedDown": {
+    "label": "Half speed",
+    "key": "["
+  },
+  "speedUp": {
+    "label": "Double speed",
+    "key": "]"
+  },
+  "open": {
+    "label": "Open video",
+    "key": "Ctrl+O"
+  },
+  "newTab": {
+    "label": "Add tab",
+    "key": "Ctrl+T"
+  },
+  "closeTab": {
+    "label": "Close tab",
+    "key": "Ctrl+W"
+  },
+  "restoreTab": {
+    "label": "Restore closed tab",
+    "key": "Ctrl+Shift+T"
+  },
+  "nextTab": {
+    "label": "Next tab",
+    "key": "Ctrl+Tab"
+  },
+  "previousTab": {
+    "label": "Previous tab",
+    "key": "Ctrl+Shift+Tab"
+  },
+  "previousFile": {
+    "label": "Previous file",
+    "key": "PageUp"
+  },
+  "nextFile": {
+    "label": "Next file",
+    "key": "PageDown"
+  },
+  "peekA": {
+    "label": "Hold comparison A",
+    "key": "Q"
+  },
+  "peekB": {
+    "label": "Hold comparison B",
+    "key": "W"
+  },
+  "fullscreen": {
+    "label": "Enter / exit fullscreen",
+    "key": "F"
+  },
+  "bars": {
+    "label": "Show / hide bars",
+    "key": "H"
+  },
+  "settings": {
+    "label": "Settings",
+    "key": "Ctrl+,"
+  },
+  "shortcuts": {
+    "label": "Shortcuts",
+    "key": "F1"
+  },
+  "shortcutsAlternate": {
+    "label": "Shortcuts (alternate)",
+    "key": "Shift+/"
+  }
+}

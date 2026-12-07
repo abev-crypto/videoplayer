@@ -1,0 +1,26 @@
+Videotape media processing tools
+
+FFmpeg and FFprobe are separate GPLv3-or-later programs, invoked as child
+processes. Their av* / sw* libraries are installed once in this directory and
+shared by both programs. The Explorer provider invokes this same ffmpeg.exe;
+it does not load these libraries into Explorer or start Videotape.
+
+The included LICENSE.txt is the upstream GPLv3 license. manifest.json pins the
+binary archive, each installed file, the FFmpeg source revision and the build
+recipe revision. build-configuration.txt records the shipped tool's settings.
+FFplay, development headers, examples and unused command-line tools are omitted.
+
+This package was prepared for the user's own use and use within the same
+company. A complete corresponding-source package covering all enabled external
+libraries has NOT been assembled. Source and recipe links are provenance, not
+a claim that this is ready for public redistribution. Prepare and retain the
+complete corresponding source and required notices before distribution outside
+that scope. This notice does not restrict any rights granted by the licenses.
+
+FFmpeg: https://ffmpeg.org/
+Builds: https://github.com/FFmpeg-Builds/FFmpeg-Builds
+Licensing: https://ffmpeg.org/legal.html
+
+To update: select an immutable upstream release, verify its published SHA256,
+review configuration/licenses, refresh manifest.json and run the package tests.
+No installed PATH or system codec configuration is changed.

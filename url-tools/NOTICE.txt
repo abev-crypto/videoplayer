@@ -1,0 +1,21 @@
+URL import helpers (private/internal distribution)
+
+yt-dlp resolves public video/share pages and downloads complete original media.
+Deno runs the YouTube extractor's bundled JavaScript challenge support. Neither
+helper runs while playing local media. FFmpeg/FFprobe reuse the app-local tools.
+No browser cookies, account credentials or remote extractor components are used.
+
+Pinned versions, official release URLs and SHA-256 digests are in manifest.json.
+The yt-dlp and Deno license texts and yt-dlp third-party notices are included.
+yt-dlp's Windows executable includes dependencies with their own licenses.
+This is not a claim that a complete public corresponding-source package has
+been assembled. The agreed distribution scope remains private/internal use.
+
+Updating: choose a reviewed official release, update the download digests and
+runtime file hashes in url-tools/manifest.json, rebuild with scripts/desktop.mjs,
+then run URL import/cancel and installer extraction checks. Helpers do not
+self-update, load user plugins/configuration or fetch executable components.
+
+URL media is downloaded before playback (one video, no live streams/playlists).
+The local download cache has an 8 GiB per-file and 16 GiB completed-file ceiling.
+Authentication, expired URLs, DRM and site restrictions may prevent retrieval.

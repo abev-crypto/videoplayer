@@ -1,0 +1,15 @@
+/* Only appearance is animated. Hiding releases the picture immediately. */
+.app:not(.is-overlay) > :is(.topbar,.bottom-chrome){opacity:1;visibility:visible;transform:none}
+.app[data-chrome-animation] > :is(.topbar,.bottom-chrome),.app[data-chrome-animation] .floating-controls{transition:none}
+.app.is-overlay[data-chrome-animation="none"] > :is(.topbar,.bottom-chrome),.app[data-chrome-animation="none"] .floating-controls{transform:none}
+.app.is-overlay[data-chrome-animation="fade"] > :is(.topbar,.bottom-chrome),.app[data-chrome-animation="fade"] .floating-controls{transform:none}
+.app[data-chrome-animation="slide"] .floating-controls{transform:translateY(12px)}
+.app.controls-visible[data-chrome-animation="slide"] .floating-controls{transform:none}
+.app.is-overlay.header-visible[data-chrome-animation="slide"] > .topbar,
+.app.is-overlay.controls-visible[data-chrome-animation="slide"] > .bottom-chrome,
+.app.controls-visible[data-chrome-animation="slide"] .floating-controls{transition:opacity 240ms ease-out,transform 240ms ease-out}
+.app.is-overlay.header-visible[data-chrome-animation="fade"] > .topbar,
+.app.is-overlay.controls-visible[data-chrome-animation="fade"] > .bottom-chrome,
+.app.controls-visible[data-chrome-animation="fade"] .floating-controls{transition:opacity 240ms ease-out}
+.app.is-overlay.external-tabs[data-chrome-animation] > .topbar{transition:none}
+@media(prefers-reduced-motion:reduce){.app[data-chrome-animation] > :is(.topbar,.bottom-chrome),.app[data-chrome-animation] .floating-controls{transition:none!important;transform:none}}

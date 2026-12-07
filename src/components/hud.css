@@ -1,0 +1,20 @@
+.hud-shell{position:fixed;display:flex;align-items:center;gap:4px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);z-index:25}
+.hud-shell[hidden]{display:none}.hud-grip{flex:none;width:20px;height:28px;padding:0;cursor:grab;touch-action:none;background:transparent;color:inherit;font-size:20px}.hud-grip:active,.hud-shell.is-dragging .hud-grip{cursor:grabbing}
+.hud-body{display:contents}.hud-body[hidden]{display:none}
+.app .hud-shell{opacity:var(--hud-idle-opacity,.6);transition:opacity 100ms ease-out}
+.app .hud-shell:is(:hover,:active,:focus-within,.is-dragging,.is-menu-active,.is-interacting),.app .hud-shell:not(.is-minimized):has(details[open],[role="menu"],[data-numeric-editor]){opacity:1}
+.app .hud-shell .hud-minimize{flex:none;align-self:flex-start;width:20px;min-width:20px;height:28px;padding:0;background:transparent}
+.app .hud-shell .hud-minimize svg{width:13px;height:13px}
+.app .hud-shell.is-minimized{width:30px!important;height:30px!important;max-width:30px;padding:0;gap:0;align-items:center}
+.app .hud-shell .hud-restore{width:28px;min-width:28px;height:28px;padding:0;cursor:grab;background:transparent}.app .hud-shell .hud-restore:active{cursor:grabbing}
+.hud-shell[data-drag-surface]{cursor:grab;touch-action:none}.hud-shell[data-drag-surface].is-dragging{cursor:grabbing}
+.hud-shell [data-hud-selectable]{user-select:text;cursor:text;touch-action:auto}
+@media(prefers-reduced-motion:reduce){.app .hud-shell{transition:none}}
+
+/* One DOM-painted surface follows its controls; no separately sampled backdrop. */
+.app :is(.hud-shell,.viewport-edge-lens,.floating-controls,.comparison-wipe-knob) { background:rgba(25,31,38,.68);backdrop-filter:none;border:1px solid var(--glass-edge); }
+.app :is(.hud-shell,.comparison-header,.comparison-wipe-handle) { user-select:none; }
+.app .hud-shell :is(input,textarea,[contenteditable=true]) { user-select:text; }
+.app .hud-shell :is(.popover,.comparison-alignment-panel) { backdrop-filter:none; }
+
+.hud-toolbar{display:flex;align-items:center;gap:4px;min-width:0}

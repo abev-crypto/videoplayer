@@ -15,3 +15,10 @@ url-tools/runtime/
 src-tauri/gen/schemas/
 windows-thumbnail/package/
 .playwright-cli/
+
+# Local development notes and design references
+/DONE.md
+/TODO.md
+/docs/design-references/dot-letterform-reference.png
+/docs/references/seek-hover-waveform.png
+/docs/references/io-range-remap.png

@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {guidePosition,normalizeGuides,replaceGuide} from '../src/domain/guides.ts';
+import {normalizeSourceView,equalSourceView,defaultSourceView} from '../src/domain/sourceView.ts';
+test('guide snapping uses visible pixels and Alt preserves precise fractions',()=>{assert.equal(guidePosition(.331,500),1/3);assert.equal(guidePosition(.331,500,true),.331);assert.equal(guidePosition(.48,1000),.48);assert.equal(guidePosition(-.01,500),-.01);});
+test('guide replacements preserve other lines; dragging outside removes only that guide',()=>{const a={id:'a',axis:'x' as const,position:.3},b={id:'b',axis:'y' as const,position:.4};assert.deepEqual(replaceGuide([a,b],{...a,position:1.1}),[b]);assert.deepEqual(normalizeGuides([a,a,{...b,position:NaN},b]),[a,b]);assert.equal(normalizeGuides(Array.from({length:50},(_,i)=>({...a,id:String(i)}))).length,32);});
+test('guides persist with source view intent and do not change legacy default equality',()=>{const view=normalizeSourceView({...defaultSourceView,guides:[{id:'a',axis:'y',position:.25}],guidesVisible:false});assert.equal(view.guides?.[0].position,.25);assert.equal(view.guidesVisible,false);assert.ok(!equalSourceView(view,defaultSourceView));assert.ok(equalSourceView(defaultSourceView,{...defaultSourceView,guides:[],guidesVisible:true}));});

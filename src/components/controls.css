@@ -1,0 +1,34 @@
+:root{--control-height:24px;--control-radius:3px;--control-edge:#ffffff20;--control-surface:#25303bc7;--control-hover:#ffffff12}
+.ui-button,.ui-choice,.ui-input{font:11px var(--sans,Segoe UI,sans-serif);color:inherit;border-radius:var(--control-radius);border:1px solid transparent;min-height:var(--control-height);box-sizing:border-box}
+.ui-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:3px 8px;background:transparent;user-select:none;flex-shrink:0;cursor:pointer}
+.ui-button.is-icon{width:var(--control-height);height:var(--control-height);padding:2px;border-color:transparent}
+.ui-button.is-mini-icon{width:18px;height:16px;min-height:16px;padding:1px;border-color:transparent}
+.ui-button.is-menu{width:100%;min-height:var(--control-height);justify-content:flex-start;text-align:left;gap:7px;border-color:transparent}
+.ui-button.is-menu>span{flex:1;min-width:0;text-align:left}
+.ui-button.is-tab{height:100%;padding:0 7px;border-color:transparent;border-bottom:2px solid transparent;border-radius:0;white-space:nowrap}
+.ui-button.is-tab:is([aria-pressed=true],.active){border-bottom-color:var(--accent)}
+.ui-button.is-swatch{width:20px;height:20px;min-height:20px;padding:0;border:2px solid transparent}
+.ui-button.is-swatch[aria-pressed=true]{outline:1px solid var(--accent);outline-offset:2px}
+.ui-button.is-quiet,.ui-button.is-number{border-color:transparent;background:transparent}
+.ui-button.is-number{font:11px var(--mono);padding:0;justify-content:flex-end;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ui-input.is-numeric{font:11px var(--mono);font-variant-numeric:tabular-nums;padding:0 3px}
+.ui-button.is-content{user-select:text}
+.ui-button:hover:not(:disabled),.ui-button[data-menu-active=true]:not(:disabled){background:var(--control-hover)}
+.ui-button[aria-pressed=true],.ui-button[aria-checked=true],.ui-button.active{color:var(--accent);background:#c5dcc21a}
+.ui-button:disabled,.ui-choice:disabled,.ui-input:disabled{opacity:.35;cursor:default}
+.ui-choice,.ui-input{background:var(--control-surface);padding:3px 6px;min-width:0}
+.ui-input,.ui-choice{font-variant-numeric:tabular-nums}
+.ui-button:focus-visible,.ui-choice:focus-visible,.ui-input:focus-visible,.ui-color:focus-visible,.ui-toggle:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.ui-color{width:25px;height:24px;min-width:25px;min-height:24px;padding:2px;border:1px solid var(--control-edge);border-radius:var(--control-radius);background:var(--control-surface)}
+.ui-color::-webkit-color-swatch-wrapper{padding:0}.ui-color::-webkit-color-swatch{border:0;border-radius:1px}
+.ui-color-picker.popover{right:auto;position:fixed;z-index:120;width:224px;padding:10px;background:var(--glass-panel,#23272c);color:#d5dadd;border:1px solid var(--control-edge);border-radius:4px;box-shadow:0 6px 24px #0008;user-select:none;backdrop-filter:var(--glass-blur)}
+.ui-color-picker label{display:flex;align-items:center;gap:8px;margin:7px 0;font:11px var(--mono)}
+.ui-color-picker label span{width:10px}.ui-color-picker input[type=range]{flex:1;width:100%;min-width:0}.ui-color-picker output{width:24px;text-align:right}
+.ui-color-preview{height:22px;border:1px solid #ffffff30;margin-bottom:8px}.ui-color-picker .ui-input{width:100%;font:11px var(--mono);user-select:text}
+.ui-toggle{appearance:none;width:27px;height:16px;border:1px solid var(--control-edge);border-radius:3px;background:var(--control-surface);position:relative;cursor:pointer}
+.ui-toggle::after{content:'';position:absolute;width:9px;top:2px;bottom:2px;left:2px;border-radius:1px;background:#a6b4c0}
+.ui-toggle:checked{border-color:var(--accent)}.ui-toggle:checked::after{left:14px;background:var(--accent)}
+.ui-textarea{resize:none;user-select:text}
+.ui-button.is-handle{min-width:0;min-height:0;width:var(--handle-size,20px);height:var(--handle-size,20px);padding:0;border-radius:0;touch-action:none}
+.ui-range{min-width:0;accent-color:var(--accent);cursor:ew-resize;touch-action:none}
+.ui-range::-webkit-slider-thumb{border-radius:0}

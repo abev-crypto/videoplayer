@@ -1,0 +1,40 @@
+/* Operation chrome opts out of text selection; editors and review prose keep it. */
+.app :is(.topbar,.controlbar,.floating-controls,.hud-grip,.annotation-tools,.annotation-dialog button,.annotation-dialog label,.io-range-slider,.viewport-edge-controls,.frame-context-menu,.popover button,.more-subpanel button){user-select:none}
+.app :is(input,textarea,[contenteditable=true],.marker-text,.annotation-list-jump span){user-select:text}
+.app .time-control{--time-entry-width:100px;--time-total-width:90px;flex:0 0 auto}
+.app .time-control .jump-form,.app .time-control.is-frames .jump-form{width:var(--time-entry-width)!important;flex:0 0 var(--time-entry-width)}
+.app .time-control .time-total{width:var(--time-total-width);min-width:var(--time-total-width);max-width:var(--time-total-width);justify-content:flex-start;overflow:hidden;font-variant-numeric:tabular-nums}
+.app .time-control .jump-form input{font-variant-numeric:tabular-nums;letter-spacing:-.1px}
+.app .floating-controls .time-control{--time-entry-width:91px;--time-total-width:90px}
+.app .grid-settings .numeric-slider{width:180px}
+.app .grid-settings>label:has(.numeric-slider){display:flex;align-items:center;justify-content:space-between;gap:12px}
+.app .grid-settings{min-width:265px}
+@media(max-width:820px){.app .time-control{--time-entry-width:90px;--time-total-width:90px}.app .floating-controls .time-control{--time-entry-width:83px;--time-total-width:90px}}
+.viewport-edge-controls{position:absolute;inset:0;pointer-events:none;z-index:19;user-select:none}
+.viewport-edge-lens{position:absolute;pointer-events:auto;background:#151a20c9;border:1px solid #ffffff25;border-radius:0;opacity:.12;transition:opacity 120ms ease;touch-action:none}
+.viewport-edge-lens:hover,.viewport-edge-lens:focus-within,.viewport-edge-lens:has(button:active){opacity:1}
+.viewport-edge-target{position:absolute;pointer-events:none}
+.viewport-edge-target.is-x{left:14px;right:18px;bottom:0;height:18px}
+.viewport-edge-target.is-y{top:14px;bottom:18px;right:0;width:18px}
+.viewport-edge-lens.is-x{left:0;right:0;bottom:2px;height:10px}
+.viewport-edge-lens.is-y{top:0;bottom:0;right:2px;width:10px}
+.viewport-edge-controls.is-fullscreen .viewport-edge-target{pointer-events:auto}
+.viewport-edge-controls.is-fullscreen .viewport-edge-target:not(:hover):not(:focus-within):not(.is-dragging) .viewport-edge-lens{opacity:0;pointer-events:none}
+.viewport-edge-controls.is-fullscreen .viewport-edge-target:is(:hover,:focus-within,.is-dragging) .viewport-edge-lens{opacity:1}
+.viewport-edge-lens button{position:absolute;min-width:0;padding:0;border-radius:0;touch-action:none}
+.viewport-edge-lens.is-x button{top:0;height:8px}
+.viewport-edge-lens.is-y button{left:0;width:8px}
+.viewport-edge-move{background:#c5d6e53d;cursor:grab}
+.viewport-edge-start,.viewport-edge-end{background:var(--accent,#bddeb0);z-index:1}
+.viewport-edge-lens.is-x :is(.viewport-edge-start,.viewport-edge-end){width:4px;transform:translateX(-50%);cursor:ew-resize}
+.viewport-edge-lens.is-y :is(.viewport-edge-start,.viewport-edge-end){height:4px;transform:translateY(-50%);cursor:ns-resize}
+.viewport-edge-lens button:disabled{opacity:.35}
+@media(prefers-reduced-motion:reduce){.viewport-edge-lens{transition:none}}
+.app .volume-value{width:38px;min-width:38px}
+.app .floating-controls .volume-value{width:33px;min-width:33px}
+.app .volume-control .volume-slider{width:104px;gap:4px}
+.app .volume-control .volume-slider>input{width:61px}
+.app .volume-control .numeric-value{width:38px;min-width:38px}
+.app .floating-controls .volume-control .volume-slider{width:88px}
+.app .floating-controls .volume-control .volume-slider>input{width:50px}
+.app .floating-controls .volume-control .numeric-value{width:33px;min-width:33px}

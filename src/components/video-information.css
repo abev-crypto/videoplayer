@@ -1,0 +1,5 @@
+.video-information {display:flex;align-items:flex-start;gap:5px;max-width:min(420px,calc(100vw - 16px));padding:4px 7px 5px 2px;color:#eef2f5;background:#11171ec9;font-size:10px;line-height:1.6;z-index:12}
+.video-information dl {min-width:0;margin:0;max-height:calc(100dvh - 140px);overflow:auto;user-select:none}
+.video-information dl>div {display:flex;gap:9px;align-items:baseline}
+.video-information dt {flex:none;min-width:72px;color:#acb8c3}
+.video-information dd {margin:0;min-width:0;overflow-wrap:anywhere}

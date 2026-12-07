@@ -1,0 +1,6 @@
+.brand svg{display:block;width:24px;height:24px;color:#fff}
+.loading-mark{display:inline-flex;position:relative;align-items:center;justify-content:center;flex:none;width:48px;height:48px;color:#fff;contain:layout paint}
+.loading-beads{overflow:visible;flex:none}
+.loading-still{display:none}.loading-mark.is-compact{width:22px;height:22px}.loading-mark.is-compact .loading-beads{width:22px;height:22px}
+.effects-off .loading-beads{display:none}.effects-off .loading-still{display:inline-flex}
+@media(prefers-reduced-motion:reduce){.loading-beads{display:none}.loading-still{display:inline-flex}}

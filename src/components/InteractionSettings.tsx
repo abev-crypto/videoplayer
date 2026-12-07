@@ -1,0 +1,19 @@
+import type { InteractionPreferences } from "../domain/interactionPreferences";
+import { defaultInteractionPreferences } from "../domain/interactionPreferences";
+import { NumericSlider } from "./NumericSlider";
+import {Choice,CommandButton} from './Controls';
+export function InteractionSettings({value,onChange}:{value:InteractionPreferences;onChange(patch:Partial<InteractionPreferences>):void}){
+  const frames=value.seekUnit==='frames';
+  return <section aria-label="Interaction steps">
+    <div className="settings-row"><span>Zoom step<span className="setting-note">Picture and Zoom value controls</span></span><NumericSlider label="Zoom step" value={value.zoomStep} spec={{min:.01,max:4,step:.01,scale:100,unit:'%',defaultValue:.25,displayDecimals:0,inputDecimals:0}} onChange={zoomStep=>onChange({zoomStep})} onReset={()=>onChange({zoomStep:.25})}/></div>
+    <div className="settings-row"><span>Maximum zoom</span><NumericSlider label="Maximum zoom" value={value.zoomMax} spec={{min:4,max:64,step:1,scale:100,unit:'%',defaultValue:16,displayDecimals:0,inputDecimals:0}} onChange={zoomMax=>onChange({zoomMax})} onReset={()=>onChange({zoomMax:16})}/></div>
+    <label className="settings-row"><span>Seek unit<span className="setting-note">Independent of time display</span></span><Choice aria-label="Seek step unit" value={value.seekUnit} onChange={event=>{const seekUnit=event.target.value as InteractionPreferences['seekUnit'],convert=(step:number)=>seekUnit==='frames'?Math.max(1,Math.min(10000,Math.floor(step))):Math.min(3600,step);onChange({seekUnit,seekStep:convert(value.seekStep),wheelSeekStep:convert(value.wheelSeekStep)});}}><option value="seconds">Seconds</option><option value="frames">Frames</option></Choice></label>
+    <div className="settings-row"><span>Seek step<span className="setting-note">Skip buttons and jump shortcuts</span></span><NumericSlider label="Seek step" scopeKey={value.seekUnit} value={value.seekStep} spec={frames?{min:1,max:10000,integer:true,step:1,unit:'f',defaultValue:5}:{min:.01,max:3600,step:1,unit:'s',defaultValue:5,displayDecimals:2,inputDecimals:2}} onChange={seekStep=>onChange({seekStep})} onReset={()=>onChange({seekStep:5})}/></div>
+    <div className="settings-row"><span>Seek wheel step<span className="setting-note">Timeline and time entry</span></span><NumericSlider label="Seek wheel step" scopeKey={value.seekUnit} value={value.wheelSeekStep} spec={frames?{min:1,max:10000,integer:true,step:1,unit:'f',defaultValue:5}:{min:.01,max:3600,step:1,unit:'s',defaultValue:5,displayDecimals:2,inputDecimals:2}} onChange={wheelSeekStep=>onChange({wheelSeekStep})} onReset={()=>onChange({wheelSeekStep:5})}/></div>
+    <div className="settings-row"><span>Volume wheel step</span><NumericSlider label="Volume wheel step" value={value.volumeWheelStep} spec={{min:.001,max:2,step:.01,scale:100,unit:'%',defaultValue:.05,displayDecimals:1,inputDecimals:1}} onChange={volumeWheelStep=>onChange({volumeWheelStep})} onReset={()=>onChange({volumeWheelStep:.05})}/></div>
+    <div className="settings-row"><span>In/Out wheel step<span className="setting-note">Moves the whole interval</span></span><NumericSlider label="In/Out wheel step" value={value.ioWheelStep} spec={{min:.001,max:3600,step:.1,unit:'s',defaultValue:1,displayDecimals:3,inputDecimals:3}} onChange={ioWheelStep=>onChange({ioWheelStep})} onReset={()=>onChange({ioWheelStep:1})}/></div>
+    <div className="settings-hint">Shift makes wheel steps 10× finer; Ctrl makes them 10× larger. Frame steps always move whole source frames. The configured jump shortcut uses the selected step directly.</div>
+    <div className="settings-row"><span>Interaction defaults</span><CommandButton label="Reset interaction steps" retainFocus className="settings-action" onClick={()=>onChange(defaultInteractionPreferences)}>Reset interaction steps</CommandButton></div>
+  </section>;
+}
+
