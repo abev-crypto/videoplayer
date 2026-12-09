@@ -191,6 +191,12 @@ Settings → Controls の Start playback で、前回位置・先頭・短尺だ
 
 旧`tests/ui.mjs`等には以前のブラウザ再生・旧UI構成に対する記録も残しています。今回の標準確認は上記`test:ui`／`test:ui:native`と型・ドメイン・Rust試験を使います。
 
+### GitHub での自動ビルド
+
+`main` に push すると、GitHub Actions の `Windows installer` が Windows x64 インストーラーをビルド・検証します。成功した実行の `.exe` と SHA-256 を記録した `package-manifest.json` は、GitHub の [Releases](https://github.com/abev-crypto/videoplayer/releases) に実行ごとの下書きとして保存されます。リポジトリへの書き込み権限があるアカウントで取得できます。[Actions](https://github.com/abev-crypto/videoplayer/actions/workflows/windows-build.yml) の `Run workflow` から手動実行もできます。
+
+FFmpeg の配布元で古いアーカイブが削除されるため、CI は `windows-build-dependencies` の下書きにある `ffmpeg-runtime-<version>.zip` を優先し、展開後に `media-tools/manifest.json` のハッシュで検証します。FFmpeg の版を更新したら、動作確認済みの `media-tools/runtime` の中身を新しい版名の ZIP にまとめ、同じ下書きに添付してください。
+
 ## Windowsへの登録
 
 `release/windows/Videotape-1.10.0-x64-setup.exe` が統合インストーラーです。Videotape本体・再生エンジン・FFmpeg / FFprobe・Explorer用サムネイル部品をProgram Filesへまとめて導入し、Windowsの管理者確認が必要です。通常は別のインストーラーやPATH設定を使いません。WebView2が既にあれば再利用し、ないPCではインストーラーが前提環境の導入を案内します。
