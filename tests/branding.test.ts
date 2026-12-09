@@ -21,7 +21,7 @@ test("Videotape display/version changes preserve the installed application and u
 });
 
 test("the pinned upstream installer keeps its base while adding owned upgrade guards and file-type selection",()=>{
-  const template=read("src-tauri/windows/installer.nsi");
+  const template=read("src-tauri/windows/installer.nsi").replaceAll("\r\n","\n");
   assert.match(template,/!define UPGRADEPRODUCTNAME "FRAME"/);
   assert.match(template,/Uninstall\\\$\{UPGRADEPRODUCTNAME\}/);
   assert.match(template,/MANUPRODUCTKEY "\$\{MANUKEY\}\\\$\{UPGRADEPRODUCTNAME\}"/);
