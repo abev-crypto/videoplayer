@@ -23,6 +23,7 @@ import type { NormalizedCrop } from "./domain/geometry";
 import { desktop, onCloseRequest } from "./infrastructure/desktop";
 import { usePlayer } from "./hooks/usePlayer";
 import { useReviewIO } from "./hooks/useReviewIO";
+import { useAppUpdates } from "./hooks/useAppUpdates";
 import { useTabs } from "./hooks/useTabs";
 import { useSourceView } from "./hooks/useSourceView";
 import { actionForShortcut,shortcutLabel } from "./domain/shortcuts";
@@ -188,14 +189,18 @@ function Workspace() {
       void tabs.openInitial();
     }
   }, [tabs.openInitial]);
+  const updates = useAppUpdates(p.setNotice, p.report);
+  const { launchOnClose, cancelClose: cancelUpdateClose } = updates;
   const flushClose = useCallback(async () => {
     await io.beforeClose();
     await view.beforeSourceChange();
     await Promise.all([p.flushSession(), ui.flush(),interactionSettings.flush()]);
-  }, [io.beforeClose,p.flushSession, ui.flush,view.beforeSourceChange,interactionSettings.flush]);
+    await launchOnClose();
+  }, [io.beforeClose,p.flushSession, ui.flush,view.beforeSourceChange,interactionSettings.flush,launchOnClose]);
   const closeError = useCallback((reason: unknown) => {
+    cancelUpdateClose();
     io.cancelClose(); p.report(reason);
-  }, [io.cancelClose, p.report]);
+  }, [io.cancelClose, p.report, cancelUpdateClose]);
   useEffect(()=>{
     let stopped=false,dispose:(()=>void)|undefined;
     void observeInterfaceRecovery(()=>{
@@ -337,6 +342,14 @@ function Workspace() {
     ] },
     {label:"Shortcuts",icon:"key",shortcut:keyLabel('shortcuts'),action:()=>void openSettings("shortcuts").catch(p.report)},
     {label:"Restore display defaults",icon:"reset",shortcut:"Ctrl 0",action:()=>void ui.recover().catch(p.report)},
+    ...(updates.enabled ? [{
+      label: updates.action === "checking" ? "Checking for updates…"
+        : updates.action === "downloading" ? "Downloading update…"
+        : updates.action === "installing" ? "Starting installer…" : "Check for updates…",
+      icon: "download" as const,
+      disabled: updates.action !== null,
+      action: () => void updates.check(true),
+    }] : []),
     {label:"Settings…",icon:"window",shortcut:keyLabel('settings'),action:()=>void openSettings().catch(p.report)},
   ];
 

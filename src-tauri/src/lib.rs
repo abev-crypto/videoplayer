@@ -36,6 +36,7 @@ mod source_views;
 mod shortcut_bindings;
 mod screenshot_settings;
 mod interaction_preferences;
+mod updates;
 
 use std::{
     sync::{
@@ -68,6 +69,7 @@ pub fn run() {
     let forwarded = incoming.clone();
     let app = tauri::Builder::default()
         .manage(incoming)
+        .manage(updates::Updates::default())
         .plugin(tauri_plugin_single_instance::init(
             move |app, arguments, directory| {
                 let paths = file_open::launch_paths(&arguments, std::path::Path::new(&directory));
@@ -85,6 +87,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
+            updates::clean_installer_cache(app.handle());
             app.manage(media_drop::Registry::new());
             let directory = app.path().app_data_dir()?;
             std::fs::create_dir_all(&directory)?;
@@ -146,6 +149,9 @@ pub fn run() {
             commands::set_always_on_top,
             commands::get_ui_preferences,
             commands::set_ui_preferences,
+            updates::check_for_update,
+            updates::download_update,
+            updates::launch_update,
             window_commands::player_window_action,
             window_commands::drag_player_window,
             interface_settings::get_ui_preferences_snapshot,

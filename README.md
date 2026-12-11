@@ -195,11 +195,15 @@ Settings → Controls の Start playback で、前回位置・先頭・短尺だ
 
 `main` に push すると、GitHub Actions の `Windows installer` が Windows x64 インストーラーをビルド・検証します。成功した実行の `.exe` と SHA-256 を記録した `package-manifest.json` は、GitHub の [Releases](https://github.com/abev-crypto/videoplayer/releases) に実行ごとの下書きとして保存されます。リポジトリへの書き込み権限があるアカウントで取得できます。[Actions](https://github.com/abev-crypto/videoplayer/actions/workflows/windows-build.yml) の `Run workflow` から手動実行もできます。
 
+配布版の Videotape は起動時に GitHub Releases を確認します。`…` → **Check for updates…** からも確認できます。公開済みの最新安定リリースに新しい Windows x64 インストーラーがあると **Update**／**Later** が表示されます。**Update** を選ぶと、GitHub が公開する SHA-256 でダウンロードを検証し、再生位置などを保存してからアプリを閉じます。Windows の管理者確認後、インストーラーの画面に従って更新できます。
+
+更新を配布するには、アプリのバージョンを上げてビルドし、`Videotape-<version>-x64-setup.exe` が添付された下書きを安定版の最新リリースとして公開します。Actions が付けたビルドタグのまま公開できます。
+
 FFmpeg の配布元で古いアーカイブが削除されるため、CI は `windows-build-dependencies` の下書きにある `ffmpeg-runtime-<version>.zip` を優先し、展開後に `media-tools/manifest.json` のハッシュで検証します。FFmpeg の版を更新したら、動作確認済みの `media-tools/runtime` の中身を新しい版名の ZIP にまとめ、同じ下書きに添付してください。
 
 ## Windowsへの登録
 
-`release/windows/Videotape-1.10.0-x64-setup.exe` が統合インストーラーです。Videotape本体・再生エンジン・FFmpeg / FFprobe・Explorer用サムネイル部品をProgram Filesへまとめて導入し、Windowsの管理者確認が必要です。通常は別のインストーラーやPATH設定を使いません。WebView2が既にあれば再利用し、ないPCではインストーラーが前提環境の導入を案内します。
+`release/windows/Videotape-<version>-x64-setup.exe` が統合インストーラーです。Videotape本体・再生エンジン・FFmpeg / FFprobe・Explorer用サムネイル部品をProgram Filesへまとめて導入し、Windowsの管理者確認が必要です。通常は別のインストーラーやPATH設定を使いません。WebView2が既にあれば再利用し、ないPCではインストーラーが前提環境の導入を案内します。
 
 対応形式はOpen withとWindowsの既定アプリ候補へ登録します。Windows default appsから使いたい形式の既定アプリにVideotapeを指定してください。既定アプリの選択は変更しません。MOVのサムネイルは、既存のWindows標準動画用部品の場合に限ってVideotapeへ切り替え、元の登録を控えて解除時に戻します。他社製のサムネイル部品は保持します。サムネイル部品は独立した実装のまま、同じインストーラーで登録・更新・解除します。
 
