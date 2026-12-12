@@ -1,5 +1,11 @@
 # Videotape
 
+[Windows x64 版をダウンロード](https://github.com/abev-crypto/videoplayer/releases/latest) · [変更履歴](https://github.com/abev-crypto/videoplayer/releases)
+
+画像と動画を同じウィンドウで閲覧できます。左右のスワイプでファイルを切り替え、フィット状態からさらに縮小するとフォルダの一覧を開けます。静止画のスライドショー、EXR・TGA・PSD のプレビュー、動画のフレーム送りや比較にも対応しています。
+
+公開版のセットアップにはインターネット接続と管理者権限が必要です。本体のインストール前に FFmpeg 9.1・libmpv・yt-dlp・Deno を配布元の GitHub Releases から取得し、固定した SHA-256 と照合します。取得に失敗した場合は、以前のバージョンの削除前に停止します。
+
 Rust + Tauri 2 のWindows用動画レビュー・プレイヤー。操作欄は上36px・下40pxの1列ずつ。動画と下段操作欄の間に、丸いつまみのない全幅20pxシークバーと細いI/O範囲バーを配置します。動画の周囲には常設の説明文やサイドバーを置きません。
 
 ## 起動
@@ -8,7 +14,7 @@ Rust + Tauri 2 のWindows用動画レビュー・プレイヤー。操作欄は�
 
 動画はRust側のlibmpvで直接再生し、操作画面にはOSのWebView2を使います。Electronやブラウザ本体は同梱しません。再生ライブラリはアプリ内の `mpv` フォルダに置きます（公式LGPL版、約126MB）。ビルド時に確認済みの版を準備し、Windowsの設定やPATHは変更しません。
 
-解析・画像生成・書き出しには同梱のFFmpeg / FFprobeを使います。2つの実行ファイルは同じDLL群を共有し、サムネイル部品からも同じFFmpegを使います。通常のインストールでPATH設定は不要です。開発時だけ `FRAME_FFMPEG_PATH` / `FRAME_FFPROBE_PATH` で指定でき、同梱部品がないチェックアウトではPATHを参照します。
+解析・画像生成・書き出しにはアプリと一緒にインストールしたFFmpeg / FFprobeを使います。2つの実行ファイルは同じDLL群を共有し、サムネイル部品からも同じFFmpegを使います。通常のインストールでPATH設定は不要です。開発時だけ `FRAME_FFMPEG_PATH` / `FRAME_FFPROBE_PATH` で指定でき、同梱部品がないチェックアウトではPATHを参照します。
 
 ## 操作
 
@@ -225,7 +231,14 @@ Settings → Controls の Start playback で、前回位置・先頭・短尺だ
 
 配布版の Videotape は起動時に GitHub Releases を確認します。`…` → **Check for updates…** からも確認できます。公開済みの最新安定リリースに新しい Windows x64 インストーラーがあると **Update**／**Later** が表示されます。**Update** を選ぶと、GitHub が公開する SHA-256 でダウンロードを検証し、再生位置などを保存してからアプリを閉じます。Windows の管理者確認後、インストーラーの画面に従って更新できます。
 
-更新を配布するには、アプリのバージョンを上げてビルドし、`Videotape-<version>-x64-setup.exe` が添付された下書きを安定版の最新リリースとして公開します。Actions が付けたビルドタグのまま公開できます。
+### 公開用オンラインセットアップ
+
+Actions の下書きは社内用のオフライン版です。公開版には次の手順で作ったオンラインセットアップを使います。
+
+1. Windows で同じバージョンの `npm run package:windows` を完了し、生成された NSIS スクリプトとリソースを残します。事前に Rust、.NET Framework 4.8、Node.js、7-Zip を用意してください。
+2. `node scripts/online/build.mjs` で `release/online` にセットアップと SHA-256 を記録した `package-manifest.json` を作ります。同一ソースから CI で作成した本体と Explorer 部品を使う場合は、検証済みのオフライン版を展開し、同じビルドの `package-manifest.json` を展開先の直下に置いて、そのディレクトリを引数に渡します。
+3. `node tests/online-setup.mjs <ビルド時に表示された作業ディレクトリ>` で実際のダウンロード処理とファイル配置を一時ディレクトリで検証します。このテストでは Windows への登録を変更しません。
+4. `release/online` の `Videotape-<version>-x64-setup.exe` と `package-manifest.json` を GitHub の新しい安定版リリースに添付します。公開後に配布ファイルの SHA-256 が一致することを確認します。
 
 FFmpeg の配布元で古いアーカイブが削除されるため、CI は `windows-build-dependencies` の下書きにある `ffmpeg-runtime-<version>.zip` を優先し、展開後に `media-tools/manifest.json` のハッシュで検証します。FFmpeg の版を更新したら、動作確認済みの `media-tools/runtime` の中身を新しい版名の ZIP にまとめ、同じ下書きに添付してください。
 

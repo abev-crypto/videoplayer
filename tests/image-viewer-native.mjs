@@ -289,6 +289,7 @@ try {
   await overview.getByRole("button", {name:basename(nextVideo)}).click();
   await shown(nextVideo);
   await checkTabs(first, second, nextVideo);
+  await page.waitForFunction(() => document.querySelector(".view-arrow.is-previous:enabled"));
   await swipe(130);
   await shown(video);
   console.log("PASS video overview and swipe");
