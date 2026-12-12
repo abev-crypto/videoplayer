@@ -29,6 +29,8 @@ pub struct Processes {
     children: Mutex<HashMap<u32, Arc<Mutex<Child>>>>,
     closed: AtomicBool,
 }
+type DiagnosticHandler = Box<dyn FnMut(&[u8]) -> bool + Send>;
+
 fn read_bounded(mut reader: impl Read, limit: usize) -> Vec<u8> {
     let mut result = Vec::new();
     let mut chunk = [0u8; 4096];
@@ -42,6 +44,26 @@ fn read_bounded(mut reader: impl Read, limit: usize) -> Vec<u8> {
         }
     }
     result
+}
+
+fn read_diagnostics(stderr: impl Read, mut handle: DiagnosticHandler) -> Vec<u8> {
+    const LIMIT: usize = 16_000;
+    let mut reader = BufReader::new(stderr);
+    let mut line = Vec::new();
+    let mut errors = Vec::new();
+    loop {
+        line.clear();
+        if !matches!(reader.by_ref().take(LIMIT as u64).read_until(b'\n', &mut line), Ok(n) if n > 0) {
+            break;
+        }
+        if !handle(&line) {
+            errors.extend_from_slice(&line);
+            if errors.len() > LIMIT {
+                errors.drain(..errors.len() - LIMIT);
+            }
+        }
+    }
+    errors
 }
 impl Processes {
     pub fn run(
@@ -57,7 +79,7 @@ impl Processes {
         &self, executable: &str, args: &[OsString], timeout: Duration,
         mut on_line: Option<Box<dyn FnMut(String) + Send>>, cancellation: Option<&crate::cancellation::Cancellation>,
     ) -> Result<String, ProcessFailure> {
-        self.execute(executable, args, timeout, cancellation, move |stdout| {
+        self.execute(executable, args, timeout, cancellation, None, move |stdout| {
             let mut output = Vec::new();
             let mut reader = BufReader::new(stdout);
             let mut line = Vec::new();
@@ -114,7 +136,24 @@ impl Processes {
         T: Send + 'static,
         F: FnOnce(&mut dyn Read) -> Result<T, String> + Send + 'static,
     {
-        self.execute(executable, args, timeout, cancellation, move |mut stdout| {
+        self.execute(executable, args, timeout, cancellation, None, move |mut stdout| {
+            read(&mut stdout)
+        })
+    }
+
+    pub fn stream_with_diagnostics<T, F>(
+        &self,
+        executable: &str,
+        args: &[OsString],
+        cancellation: &crate::cancellation::Cancellation,
+        handle: DiagnosticHandler,
+        read: F,
+    ) -> Result<T, ProcessFailure>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut dyn Read) -> Result<T, String> + Send + 'static,
+    {
+        self.execute(executable, args, Duration::ZERO, Some(cancellation), Some(handle), move |mut stdout| {
             read(&mut stdout)
         })
     }
@@ -124,6 +163,7 @@ impl Processes {
         args: &[OsString],
         timeout: Duration,
         cancellation: Option<&crate::cancellation::Cancellation>,
+        handle_diagnostic: Option<DiagnosticHandler>,
         read_stdout: F,
     ) -> Result<T, ProcessFailure>
     where
@@ -169,7 +209,10 @@ impl Processes {
             .map_err(|_| ProcessFailure::message("Could not read the processing state."))?
             .insert(id, child.clone());
         let output_reader = thread::spawn(move || read_stdout(stdout));
-        let error_reader = thread::spawn(move || read_bounded(stderr, 16_000));
+        let error_reader = thread::spawn(move || match handle_diagnostic {
+            Some(handle) => read_diagnostics(stderr, handle),
+            None => read_bounded(stderr, 16_000),
+        });
         let started = Instant::now();
         let mut interruption = None;
         let status = loop {

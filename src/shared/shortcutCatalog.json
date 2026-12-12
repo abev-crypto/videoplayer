@@ -88,8 +88,12 @@
     "key": "Shift+Backspace"
   },
   "copy": {
-    "label": "Copy current frame",
+    "label": "Copy image or current frame",
     "key": "Ctrl+C"
+  },
+  "saveImage": {
+    "label": "Resize or convert image",
+    "key": "Ctrl+S"
   },
   "jump": {
     "label": "Go to time / frame",
@@ -104,7 +108,7 @@
     "key": "]"
   },
   "open": {
-    "label": "Open video",
+    "label": "Open video or image",
     "key": "Ctrl+O"
   },
   "newTab": {

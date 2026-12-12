@@ -34,6 +34,7 @@ interface Options {
   opacity: number;
   wipe: number;
   report(reason: unknown): void;
+  presentImage?(id: string, error?: string): void;
 }
 const rect = (element: Element): NativeRect => { const value = element.getBoundingClientRect(); return { x: value.x, y: value.y, width: value.width, height: value.height }; };
 const clip = (a: NativeRect, b: NativeRect): NativeRect => {
@@ -54,7 +55,13 @@ export function useNativeScene(options: Options) {
   const measure = useRef<() => void>(() => {});
   useEffect(() => {
     if (!options.available) { setActive(false); return; }
-    const instance = new NativeSceneController(nativePlayback, (visible, reason) => {
+    const instance = new NativeSceneController(nativePlayback, (visible, reason, scene) => {
+      const primary = latest.current.primary.media;
+      if (primary?.stillImage && scene?.planes.some(plane => plane.slot === "primary" && plane.image?.mediaId === primary.id)) {
+        latest.current.presentImage?.(primary.id, reason ?? undefined);
+        setActive(visible && !reason);
+        return;
+      }
       setActive(visible); setError(previous => previous === reason ? previous : reason);
     }, () => ++serial.current);
     controller.current = instance;
@@ -79,12 +86,14 @@ export function useNativeScene(options: Options) {
       if (value.wanted) {
         for (const [slot,picture] of [["primary",value.primary],[value.secondary.slot??"secondary",value.secondary],...(value.additional??[]).map(p=>[p.slot!,p] as const)] as const) {
           if (!picture.enabled || !picture.media) continue;
+          const imageIndex = picture.media.stillImage ? 0 : picture.imageIndex;
+          const isImage = picture.media.stillImage || picture.media.sequence;
           const image = picture.element(), view = picture.viewport();
-          if (!image || !view || (!picture.media.sequence && !picture.requestId) || (picture.media.sequence && picture.imageIndex === undefined)) return;
+          if (!image || !view || (isImage ? imageIndex === undefined : !picture.requestId)) return;
           const imageRect = rect(image), clipRect = clip(rect(view), viewport);
           if (!imageRect.width || !imageRect.height || !clipRect.width || !clipRect.height) return;
-          planes.push({ slot, requestId: picture.media.sequence ? 0 : picture.requestId, imageRect, clipRect,
-            image: picture.media.sequence ? { mediaId: picture.media.id, index: picture.imageIndex! } : undefined,
+          planes.push({ slot, requestId: isImage ? 0 : picture.requestId, imageRect, clipRect,
+            image: isImage && imageIndex !== undefined ? { mediaId: picture.media.id, index: imageIndex } : undefined,
             maxHeight: picture.maxHeight || 0 });
         }
       }

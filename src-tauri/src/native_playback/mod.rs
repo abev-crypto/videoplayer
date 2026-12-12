@@ -160,6 +160,7 @@ impl NativeRuntime {
         let errors = sender.clone();
         let scene_emit: SceneEmit = Arc::new(Mutex::new(None));
         let render_emit = scene_emit.clone();
+        let control_emit = scene_emit.clone();
         let wake_sender = sender.clone();
         let wake_pending = Arc::new(AtomicBool::new(false));
         let wake_flag = wake_pending.clone();
@@ -197,6 +198,7 @@ impl NativeRuntime {
                 worker_flag,
                 worker_newest,
                 worker_closed,
+                control_emit,
             )
         });
         let worker = match worker {
@@ -445,23 +447,23 @@ fn control_worker(
     wake_pending: Arc<AtomicBool>,
     newest: Arc<Mutex<RequestOrder>>,
     closed: Arc<AtomicBool>,
+    scene_emit: SceneEmit,
 ) {
-    // Verifying/loading the DLL and waiting for D3D are deliberately off the UI.
-    // Keep initialization failures so every subsequent active load gets an error.
-    let runtime: Result<Arc<MpvRuntime>, String> = (|| {
+    // Still images only need D3D. The first video load verifies and opens libmpv.
+    let graphics: Result<(), String> = (|| {
         renderer.as_ref().map_err(Clone::clone)?;
-        let runtime = MpvRuntime::load_cancellable(&library_path, &closed)?;
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         loop {
             if closed.load(Ordering::Acquire) { return Err("Native playback initialization was cancelled.".into()); }
             match renderer_ready.recv_timeout(Duration::from_millis(25)) {
-                Ok(result) => { result?; return Ok(runtime); }
+                Ok(result) => return result,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err("The native renderer stopped during initialization.".into()),
                 Err(mpsc::RecvTimeoutError::Timeout) if std::time::Instant::now() >= deadline => return Err("The native renderer did not finish initialization.".into()),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
         }
     })();
+    let mut runtime = None;
     let mut sessions: [Option<Session>; 4] = [None, None, None, None];
     let mut pending_loads:[Option<PendingLoad>;4]=std::array::from_fn(|_|None);
     loop {
@@ -534,7 +536,16 @@ fn control_worker(
                     else if ready {
                         let next = scene.take().unwrap();
                         drop(order);
-                        let _ = render_sender.send(RenderMessage::Scene(next));
+                        let scene_id = next.scene_id;
+                        if render_sender.send(RenderMessage::Scene(next)).is_err() {
+                            if let Ok(callback) = scene_emit.lock() {
+                                if let Some(emit) = callback.as_ref() {
+                                    emit(SceneState { scene_id, ready: false, error: Some(
+                                        graphics.as_ref().err().cloned().unwrap_or_else(|| "The native renderer stopped.".into())
+                                    ) });
+                                }
+                            }
+                        }
                     }
                     // A scene may arrive before native_load registers its ID.
                     // Keep this single latest scene until load/release wakes us.
@@ -618,13 +629,18 @@ fn control_worker(
             if let Some((index,_))=pending_loads.iter().enumerate().filter_map(|(i,p)|p.as_ref().map(|p|(i,p.deadline))).min_by_key(|(_,deadline)|*deadline) {
                 let reclaimed=sessions.iter().flatten().all(|s|s.core.cache_reclaimed());
                 let expired=std::time::Instant::now()>=pending_loads[index].as_ref().unwrap().deadline;
-                if reclaimed||expired||allocation.is_err()||runtime.is_err() {
+                if reclaimed||expired||allocation.is_err()||graphics.is_err() {
                     let PendingLoad {load,policy,..}=pending_loads[index].take().unwrap();
                     if !newest.lock().map(|n|n.active(load.slot,load.request_id)).unwrap_or(false) {let _=share_cache(&sessions,&pending_loads);continue;}
                     let mut state=loading_state(&load);
                     let result=allocation.and_then(|shares| {
                         if !reclaimed {return Err("The player could not reclaim cached history for another video. Please retry.".into());}
-                        open_core(&runtime,&render_sender,&wake,&newest,&closed,&load,policy.with_reservation(shares[index]))
+                        let runtime = runtime.get_or_insert_with(|| {
+                            let runtime = MpvRuntime::load_cancellable(&library_path, &closed)?;
+                            graphics.clone()?;
+                            Ok(runtime)
+                        });
+                        open_core(runtime,&render_sender,&wake,&newest,&closed,&load,policy.with_reservation(shares[index]))
                     });
                     match result {
                         Ok(core) if !closed.load(Ordering::Acquire)&&newest.lock().map(|n|n.active(load.slot,load.request_id)).unwrap_or(false)=>{
@@ -1007,7 +1023,7 @@ mod tests {
             control_worker(std::env::temp_dir().join("frame-missing-native-test.dll"), ready_receiver, receiver,
                 render_sender, Ok(thread::spawn(|| {})), Arc::new(|| {}), Arc::new(move |state| { let _ = events.send(state); }),
                 Arc::new(Mutex::new(None)), Arc::new(Mutex::new([None, None, None, None])), Arc::new(Mutex::new([None, None, None, None])),
-                Arc::new(AtomicBool::new(false)), newest, worker_closed);
+                Arc::new(AtomicBool::new(false)), newest, worker_closed, Arc::new(Mutex::new(None)));
         });
         for request_id in [1, 2] {
             sender.send(Message::Load(ResolvedLoad { network:None,performance: Default::default(), slot: Slot::Primary, media_id: format!("source-{request_id}"),

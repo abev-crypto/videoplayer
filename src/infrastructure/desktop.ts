@@ -45,11 +45,11 @@ export const desktop: DesktopAPI = {
   onUiPreferences: callback => isTauri()
     ? listen<UiPreferencesSnapshot>("interface-preferences-changed", event => callback(event.payload))
     : Promise.resolve(() => {}),
-  openMedia: async (operationId) =>
-    session(await native<MediaSession | null>("open_media", { operationId })),
+  openMedia: async (operationId, sequenceImages) =>
+    session(await native<MediaSession | null>("open_media", { operationId, sequenceImages })),
   openPath: async (path, operationId, useBrowserSession) =>
     session(await native<MediaSession>("open_path", { path, operationId, useBrowserSession }))!,
-  inspectSequence: (path, operationId) => native<SequenceInspection | null>("inspect_sequence", { path, operationId }),
+  inspectSequence: (path, operationId, folderOnly) => native<SequenceInspection | null>("inspect_sequence", { path, operationId, folderOnly }),
   inspectSequenceFolder: (operationId) => native<SequenceInspection | null>("inspect_sequence_folder", { operationId }),
   openSequence: async (inspectionId, groupId, fps, operationId) => session(await native<MediaSession>("open_sequence", { inspectionId, groupId, fps, operationId }))!,
   sequenceFrame: async (id, index) => {
@@ -68,13 +68,17 @@ export const desktop: DesktopAPI = {
   cancelOperation: (operationId) => native("cancel_operation", { operationId }),
   releaseMedia: (id) => native("release_media", { id }),
   retainMedia: async id => source(await native<MediaInfo>("retain_media", { id })),
-  listSiblingVideos: (id) => native<SiblingVideo[]>("list_sibling_videos", { id }),
+  listSiblingVideos: (id) => native<SiblingVideo[]>("list_sibling_videos", { id, mixed: true }),
+  siblingThumbnail: async (id, name, operationId) =>
+    convertFileSrc(await native<string>("sibling_thumbnail", { id, name, operationId })),
+  pickSlideImages: () => native<string[]>("pick_slide_images"),
   revealMedia: id => native("reveal_media", { id }),
   setQuality: async (id, height, operationId) =>
     source(await native<MediaInfo>("set_quality", { id, height, operationId })),
   thumbnail: async (id, time, operationId) =>
     convertFileSrc(await native<string>("thumbnail", { id, time, operationId })),
   waveform: (id) => native<WaveformData>("waveform", { id }),
+  checkVideo: (id, operationId) => native("check_video", { id, operationId }),
   getPosition: (id) => native<number>("get_position", { id }),
   savePosition: (id, time) => native("save_position", { id, time }),
   getSourceView: id => native("get_source_view", { id }),
@@ -85,6 +89,8 @@ export const desktop: DesktopAPI = {
   screenshotContext: (request, includeFrame) => native("screenshot_context", { request, includeFrame, operationId: request.operationId }),
   saveScreenshot: (request, name, direct) => native("save_screenshot", { request, name, direct, operationId: request.operationId }),
   copyFrame: (request) => native("copy_frame", { request, operationId: request.operationId }),
+  dragImage: (id) => native("drag_image", { id }),
+  saveImage: (id, options, operationId) => native("save_image", { id, options, operationId }),
   getAlwaysOnTop: () =>
     isTauri() ? native<boolean>("get_always_on_top") : Promise.resolve(false),
   getUiPreferences: () => native("get_ui_preferences"),
@@ -95,6 +101,7 @@ export const desktop: DesktopAPI = {
     isTauri() ? native<string[]>("take_pending_files") : Promise.resolve([]),
   registerFileTypes: () =>
     native<ShellIntegrationReport>("register_file_types"),
+  setImageThumbnailProvider: (enabled, formats) => native("set_image_thumbnail_provider", { enabled, formats }),
   openDefaultApps: () => native("open_default_apps"),
   stepFrame: (id, time, direction) =>
     native("step_frame", { id, time, direction }),
@@ -130,7 +137,7 @@ export const desktop: DesktopAPI = {
 
 export async function onFileDrop(
   callback: (paths: string[], point?: { x: number; y: number }) => void,
-  hover: (active: boolean, point?: { x: number; y: number }) => void,
+  hover: (active: boolean, point?: { x: number; y: number }, paths?: string[]) => void,
 ) {
   const over=(event:DragEvent)=>{if(event.dataTransfer&&[...event.dataTransfer.types].some(t=>t==='text/uri-list'||t==='text/plain')){event.preventDefault();hover(true,{x:event.clientX,y:event.clientY});}};
   const leave=(event:DragEvent)=>{if(!event.relatedTarget)hover(false);};
@@ -139,11 +146,12 @@ export async function onFileDrop(
   let mediaOff=()=>{},nativeOff=()=>{};
   const cleanup=()=>{nativeOff();mediaOff();document.removeEventListener("dragover",over);document.removeEventListener("dragleave",leave);document.removeEventListener("drop",drop,true);};
   try {
-  mediaOff=isTauri()?await listen<{type:string;paths:string[];position:{x:number;y:number}}>('native-media-drop',event=>{const payload=event.payload;const point={x:payload.position.x/(devicePixelRatio||1),y:payload.position.y/(devicePixelRatio||1)};if(payload.type==='enter'||payload.type==='over')hover(true,point);else if(payload.type==='leave')hover(false);else if(payload.type==='drop'){hover(false);callback(payload.paths,point);}}):()=>{};
+  mediaOff=isTauri()?await listen<{type:string;paths:string[];position:{x:number;y:number}}>('native-media-drop',event=>{const payload=event.payload;const point={x:payload.position.x/(devicePixelRatio||1),y:payload.position.y/(devicePixelRatio||1)};if(payload.type==='enter'||payload.type==='over')hover(true,point,payload.type==='enter'?payload.paths:undefined);else if(payload.type==='leave')hover(false);else if(payload.type==='drop'){hover(false);callback(payload.paths,point);}}):()=>{};
   if(isTauri())await native('install_media_drop');
   nativeOff=!isTauri()?()=>{}:await getCurrentWindow().onDragDropEvent((event) => {
     if (event.payload.type === "over" || event.payload.type === "enter")
-      hover(true, { x: event.payload.position.x / (window.devicePixelRatio || 1), y: event.payload.position.y / (window.devicePixelRatio || 1) });
+      hover(true, { x: event.payload.position.x / (window.devicePixelRatio || 1), y: event.payload.position.y / (window.devicePixelRatio || 1) },
+        event.payload.type === "enter" ? event.payload.paths : undefined);
     if (event.payload.type === "leave") hover(false);
     if (event.payload.type === "drop") {
       hover(false);

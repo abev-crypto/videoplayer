@@ -21,5 +21,6 @@ export function videoInformation(media: MediaInfo, fields: readonly VideoInfoFie
     duration:media.duration>0?`${Number(media.duration.toFixed(3))} s`:unavailable,
     size:media.size>0?`${Number((media.size/1048576).toFixed(2))} MiB`:unavailable,
   };
-  return fields.map(field=>({field,label:videoInfoFieldLabels[field],value:values[field]}));
+  return fields.filter(field => !media.stillImage || (field !== 'fps' && field !== 'duration' && field !== 'recorded'))
+    .map(field=>({field,label:media.stillImage && field === 'codec' ? 'Format' : videoInfoFieldLabels[field],value:values[field]}));
 }

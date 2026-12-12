@@ -128,6 +128,8 @@ pub struct MediaInfo {
     pub converted: bool,
     pub has_audio: bool,
     pub can_probe: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub still_image: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<SequenceMetadata>,
 }

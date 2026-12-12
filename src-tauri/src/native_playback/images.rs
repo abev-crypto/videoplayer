@@ -1,5 +1,4 @@
-//! Lazy, bounded image upload for mixed native comparisons. Original files and
-//! the sequence's canonical clock remain owned by the existing sequence layer.
+//! Lazy, bounded D3D texture upload for still images and sequence comparisons.
 use super::{composition::comparison_picture_size, render::Picture, types::Slot};
 use std::{
     collections::{HashMap, HashSet},
@@ -10,20 +9,7 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
-use windows::{
-    core::{w, Interface, PCWSTR},
-    Win32::{
-        Foundation::GENERIC_READ,
-        Graphics::{Direct3D11::ID3D11Device, Imaging::*},
-        System::{
-            Com::StructuredStorage::{PropVariantClear, PROPVARIANT},
-            Com::{
-                CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-                COINIT_MULTITHREADED,
-            },
-        },
-    },
-};
+use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 
 const GPU_BUDGET: usize = 256 * 1024 * 1024;
 struct Decoded {
@@ -56,7 +42,6 @@ impl Images {
         let targets = Arc::new(Mutex::new(HashSet::new()));
         let worker_targets = targets.clone();
         let worker = thread::spawn(move || {
-            let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
             while let Ok(path) = jobs.recv() {
                 if !worker_targets
                     .lock()
@@ -90,9 +75,6 @@ impl Images {
                 }
                 wake();
                 let _ = wait.recv();
-            }
-            if initialized {
-                unsafe { CoUninitialize() };
             }
         });
         Self {
@@ -264,94 +246,9 @@ impl Drop for Images {
     }
 }
 
-pub(super) fn decode(path: &PathBuf) -> Result<(u32, u32, Vec<u8>), String> {
-    let attempt = || -> windows::core::Result<(u32, u32, Vec<u8>)> {
-        unsafe {
-            let factory: IWICImagingFactory =
-                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-            let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-            let decoder = factory.CreateDecoderFromFilename(
-                PCWSTR(wide.as_ptr()),
-                None,
-                GENERIC_READ,
-                WICDecodeMetadataCacheOnDemand,
-            )?;
-            let frame = decoder.GetFrame(0)?;
-            let mut source: IWICBitmapSource = frame.cast()?;
-            let mut orientation = PROPVARIANT::default();
-            if let Ok(metadata) = frame.GetMetadataQueryReader() {
-                if metadata
-                    .GetMetadataByName(w!("/app1/ifd/{ushort=274}"), &mut orientation)
-                    .is_ok()
-                {
-                    let value = if orientation.Anonymous.Anonymous.vt.0 == 18 {
-                        orientation.Anonymous.Anonymous.Anonymous.uiVal
-                    } else {
-                        1
-                    };
-                    let transform = match value {
-                        2 => WICBitmapTransformFlipHorizontal,
-                        3 => WICBitmapTransformRotate180,
-                        4 => WICBitmapTransformFlipVertical,
-                        5 => WICBitmapTransformOptions(
-                            WICBitmapTransformRotate90.0 | WICBitmapTransformFlipHorizontal.0,
-                        ),
-                        6 => WICBitmapTransformRotate90,
-                        7 => WICBitmapTransformOptions(
-                            WICBitmapTransformRotate270.0 | WICBitmapTransformFlipHorizontal.0,
-                        ),
-                        8 => WICBitmapTransformRotate270,
-                        _ => WICBitmapTransformRotate0,
-                    };
-                    if transform != WICBitmapTransformRotate0 {
-                        let rotator = factory.CreateBitmapFlipRotator()?;
-                        rotator.Initialize(&source, transform)?;
-                        source = rotator.cast()?;
-                    }
-                }
-            }
-            let _ = PropVariantClear(&mut orientation);
-            let mut width = 0;
-            let mut height = 0;
-            source.GetSize(&mut width, &mut height)?;
-            if width == 0 || height == 0 || width > 32768 || height > 32768 {
-                return Err(windows::core::Error::from_hresult(
-                    windows::Win32::Foundation::E_INVALIDARG,
-                ));
-            }
-            let (target_width, target_height) = comparison_picture_size((width, height), None);
-            if (target_width, target_height) != (width, height) {
-                let scaler = factory.CreateBitmapScaler()?;
-                scaler.Initialize(
-                    &source,
-                    target_width,
-                    target_height,
-                    WICBitmapInterpolationModeFant,
-                )?;
-                source = scaler.cast()?;
-            }
-            let converter = factory.CreateFormatConverter()?;
-            converter.Initialize(
-                &source,
-                &GUID_WICPixelFormat64bppPRGBA,
-                WICBitmapDitherTypeNone,
-                None,
-                0.,
-                WICBitmapPaletteTypeCustom,
-            )?;
-            let mut pixels = vec![0; target_width as usize * target_height as usize * 8];
-            converter.CopyPixels(std::ptr::null(), target_width * 8, &mut pixels)?;
-            Ok((target_width, target_height, pixels))
-        }
-    };
-    attempt().map_err(|e| {
-        format!(
-            "Could not decode the comparison image '{}': {e}",
-            path.display()
-        )
-    })
+pub(super) fn decode(path: &std::path::Path) -> Result<(u32, u32, Vec<u8>), String> {
+    crate::image_files::texture(path, |size| comparison_picture_size(size, None))
 }
-use std::os::windows::ffi::OsStrExt;
 
 #[cfg(test)]
 mod tests {
@@ -362,9 +259,6 @@ mod tests {
         let Some(fixture) = Fixture::new() else {
             return;
         };
-        unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED).unwrap();
-        }
         let png = fixture.path("半透明.png");
         let mut args = arguments(&[
             "-f",
@@ -406,8 +300,5 @@ mod tests {
         std::fs::write(&jpeg, rotated).unwrap();
         let (width, height, _) = decode(&jpeg).unwrap();
         assert_eq!((width, height), (90, 160));
-        unsafe {
-            CoUninitialize();
-        }
     }
 }

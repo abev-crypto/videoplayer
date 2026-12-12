@@ -23,7 +23,7 @@ export interface ReviewTab {
   time: number;
 }
 interface ClosedTab { path: string; name: string; review: Review; time: number; sequenceFps?: number }
-interface OpenOptions { validate?(media:MediaInfo):void; useBrowserSession?: boolean; insertionIndex?: number; restore?: ClosedTab }
+interface OpenOptions { validate?(media:MediaInfo):void; useBrowserSession?: boolean; insertionIndex?: number; restore?: ClosedTab; asSequence?: boolean; browseFrom?: string }
 
 /** Owns per-document snapshots; the player restores source position after metadata loads. */
 export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>, getPreferences?: () => Promise<UiPreferences>) {
@@ -40,15 +40,18 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
   playerRef.current = player;
   const beforeChange = useRef(beforeSourceChange); beforeChange.current = beforeSourceChange;
   const navigationVersion = useRef(0);
+  // The outgoing tab owns its session until the replacement's first frame is ready.
+  const browsing = useRef<{ from: string; to: string } | null>(null);
   const recent = useRecentFiles(player.media, player.ready, player.report);
   const commit = useCallback((next: ReviewTab[]) => {
     tabsRef.current = next;
     setStoredTabs(next);
   }, []);
-  const rememberActive = useCallback(() => {
+  const rememberActive = useCallback((replaceId?: string) => {
     const current = playerRef.current;
     const document = current.getSnapshot();
-    if (!document.media || closedIds.current.has(document.media.id)) return;
+    if (!document.media || closedIds.current.has(document.media.id) || document.media.id === browsing.current?.to) return;
+    browsing.current = null;
     const snapshot: ReviewTab = {
       id: document.media.id,
       name: document.media.name,
@@ -56,10 +59,11 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
       review: document.review,
       time: document.time,
     };
+    const slot = replaceId ?? snapshot.id;
     commit(
-      tabsRef.current.some((tab) => tab.id === snapshot.id)
+      tabsRef.current.some((tab) => tab.id === slot)
         ? tabsRef.current.map((tab) =>
-            tab.id === snapshot.id ? snapshot : tab,
+            tab.id === slot ? snapshot : tab,
           )
         : [...tabsRef.current, snapshot],
     );
@@ -86,7 +90,8 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
         options?.validate?.(result.media);
         openedId = result.media.id;
         const existing = tabsRef.current.find(
-          (tab) => mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(result.media.path),
+          (tab) => Boolean(tab.media.sequence) === Boolean(result.media.sequence) &&
+            mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(result.media.path),
         );
         if (existing) {
           retainedId = existing.id;
@@ -111,15 +116,20 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
           position: retimed ? position * oldFps / result.media.fps : position,
         };
         opened = true;
-        return getPreferences && !options?.restore ? initialPlayback(session, await getPreferences()) : session;
+        return getPreferences && !options?.restore && !result.media.stillImage ? initialPlayback(session, await getPreferences()) : session;
       }, async () => {
         if (retainedId && !tabsRef.current.some(tab => tab.id === retainedId)) throw cancelledLoad();
         await beforeChange.current?.();
         rememberActive();
+        if (options?.browseFrom && openedId && !retainedId) browsing.current = { from: options.browseFrom, to: openedId };
         if (openedId && !retainedId) closedIds.current.delete(openedId);
       });
       if (!ready) return keptActive && retainedId !== null && retainedId === playerRef.current.getSnapshot().media?.id && navigation === navigationVersion.current;
-      rememberActive();
+      if (options?.browseFrom && !retainedId) {
+        if (playerRef.current.getSnapshot().media?.id !== openedId) return false;
+        browsing.current = null;
+        rememberActive(options.browseFrom);
+      } else rememberActive();
       if (options?.insertionIndex !== undefined) {
         const id = playerRef.current.getSnapshot().media?.id;
         if (id) commit(insertTab(tabsRef.current, id, options.insertionIndex));
@@ -128,7 +138,9 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
       if (opened && targetFps !== null && targetFps !== undefined && playerRef.current.media?.fps !== targetFps) await playerRef.current.setSequenceFps(targetFps);
       else if (opened && retimed) await playerRef.current.flushSession();
       const active = playerRef.current;
-      if (navigation === navigationVersion.current && opened && !retainedId && active.getSnapshot().media?.id === openedId && !active.getPendingLoad())
+      const activeMedia = active.getSnapshot().media;
+      // Folder navigation restores the previous transport state itself.
+      if (!options?.browseFrom && navigation === navigationVersion.current && opened && !retainedId && activeMedia?.id === openedId && !activeMedia.stillImage && !active.getPendingLoad())
         await active.play().catch(active.report);
       return opened;
     },
@@ -164,10 +176,12 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
   );
   const openPath = useCallback(
     (path: string, options?: OpenOptions) => { setFailedUrl(null);
-      const existing = tabsRef.current.find(tab => mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(path));
+      const asSequence = Boolean(options?.asSequence || options?.restore?.sequenceFps !== undefined);
+      const existing = tabsRef.current.find(tab => Boolean(tab.media.sequence) === asSequence && mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(path));
       if (existing && !options?.validate && !options?.restore) return select(existing.id);
       const desired = {}; return load(async operation => {
-      const inspection = await operation.wait(desktop.inspectSequence(path, operation.operationId));
+      const inspection = await operation.wait(desktop.inspectSequence(path, operation.operationId, !asSequence));
+      if (asSequence && !inspection) throw Error("The image sequence is unavailable.");
       if (!inspection) {try{return await desktop.openPath(path, operation.operationId,options?.useBrowserSession);}catch(reason){operation.check();if(/^https?:\/\//i.test(path))setFailedUrl(path);throw reason;}}
       if (inspection.suggestedGroupId) return desktop.openSequence(inspection.id, inspection.suggestedGroupId, options?.restore?.sequenceFps, operation.operationId);
       return openInspection(inspection, operation, desired);
@@ -178,12 +192,27 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
   const openSequenceFolder = useCallback(() => { const desired = {}; return load(async operation => openInspection(await operation.wait(desktop.inspectSequenceFolder(operation.operationId)), operation, desired), desired); }, [load, openInspection]);
   const openDemo = useCallback(() => load(operation => desktop.makeDemo(operation.operationId)), [load]);
   const openInitial = useCallback(() => load(operation => initialMedia(operation.operationId)), [load]);
-  const folder = useFolderNavigation(player, openPath);
+  const browse = useCallback(async (path: string) => {
+    const before = playerRef.current.getSnapshot().media?.id;
+    const playing = playerRef.current.playing;
+    const navigation = navigationVersion.current + 1;
+    const ready = await openPath(path, { browseFrom: before });
+    if (!ready && before && navigationVersion.current === navigation &&
+        browsing.current?.from === before && playerRef.current.getSnapshot().media?.id === browsing.current.to &&
+        tabsRef.current.some(tab => tab.id === before)) {
+      const restored = await select(before);
+      if (restored && playing) await playerRef.current.play().catch(playerRef.current.report);
+    }
+    return ready;
+  }, [openPath, select]);
+  const folder = useFolderNavigation(player, browse);
   const close = useCallback(
     async (id: string, remember = true) => {
       const selected = playerRef.current;
-      if (selected.getSnapshot().media?.id === id || selected.getPendingLoad()?.mediaId === id) navigationVersion.current++;
-      if (selected.getSnapshot().media?.id === id || selected.getPendingLoad()?.mediaId === id) selected.cancelLoad();
+      if (selected.getSnapshot().media?.id === id || selected.getPendingLoad()?.mediaId === id || browsing.current?.from === id) {
+        navigationVersion.current++;
+        selected.cancelLoad();
+      }
       try {
         await operate(async () => {
         await beforeChange.current?.();
@@ -249,7 +278,8 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
   const restoreClosed = useCallback(async () => {
     const snapshot = closedRef.current.at(-1);
     if (!snapshot) return false;
-    const existing = tabsRef.current.find(tab => mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(snapshot.path));
+    const existing = tabsRef.current.find(tab => Boolean(tab.media.sequence) === (snapshot.sequenceFps !== undefined) &&
+      mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(snapshot.path));
     const opened = existing ? await select(existing.id) : await openPath(snapshot.path, { restore: snapshot });
     if (opened && closedRef.current.at(-1) === snapshot) {
       closedRef.current = closedRef.current.slice(0, -1); setClosedTabs(closedRef.current);
@@ -270,7 +300,7 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
   );
   return {
     tabs,
-    activeId: player.media?.id ?? null,
+    activeId: browsing.current && player.media?.id === browsing.current.to ? browsing.current.from : player.media?.id ?? null,
     open,
     openPath,replacePath,replaceWith,
     failedUrl,retryUrlWithBrowser:()=>failedUrl?openPath(failedUrl,{useBrowserSession:true}):Promise.resolve(false),

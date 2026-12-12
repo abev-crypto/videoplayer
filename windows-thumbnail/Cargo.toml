@@ -2,13 +2,14 @@
 name = "frame-thumbnail-provider"
 version = "1.0.0"
 edition = "2021"
-description = "Isolated Windows Explorer video thumbnail provider for FRAME"
+description = "Isolated Windows Explorer video and image thumbnail providers for FRAME"
 
 [lib]
 name = "frame_thumbnail_provider"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+videotape-image-codecs = { path = "../image-codecs" }
 sha2 = "0.10"
 winreg = "0.56"
 windows-core = "0.62"

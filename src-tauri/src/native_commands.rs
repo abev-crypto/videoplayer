@@ -280,13 +280,12 @@ fn resolve_scene(state: &AppState, request: SceneRequest) -> Result<ResolvedScen
     for plane in request.planes {
         let image_path = if let Some(image) = plane.image {
             let session = state.session(&image.media_id)?;
-            let sequence = session
-                .sequence
-                .as_ref()
-                .ok_or("The source is not an image sequence.")?;
-            Some(PathBuf::from(
-                state.image_sequences.frame(sequence, image.index)?.path,
-            ))
+            if session.source_info.still_image && image.index == 0 {
+                Some(session.source.clone())
+            } else {
+                let sequence = session.sequence.as_ref().ok_or("Invalid image frame.")?;
+                Some(PathBuf::from(state.image_sequences.frame(sequence, image.index)?.path))
+            }
         } else {
             validate_request_id(plane.request_id)?;
             None

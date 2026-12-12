@@ -22,6 +22,7 @@ interface Options {
   clock: RefObject<number>;
   restore: RefObject<RestorePosition | null>;
   onTime: (time: number) => void;
+  trackPresentedFrames?: boolean;
   onPlaying: (playing: boolean) => void;
   onPause: () => void;
   onDecodeError: (media: MediaInfo, code: number) => void;
@@ -36,6 +37,7 @@ interface Options {
 /** Native video decoding, reverse proxies and PTS inspection live behind the shared transport. */
 export function useVideoTransport(options: Options): PlaybackTransport & {
   playbackUrl?: string;
+  presentedTime: number | null;
   stopReverse(): Promise<void>;
   invalidateSteps(): void;
   cancelLoading(): void;
@@ -44,6 +46,8 @@ export function useVideoTransport(options: Options): PlaybackTransport & {
   const latest = useRef(options);
   latest.current = options;
   const presented = useRef<number | null>(null);
+  const displayedFrame = useRef<number | null>(null);
+  const [, refreshPausedFrame] = useState(0);
   const stepVersion = useRef(0);
   const steps = useRef(Promise.resolve());
   const rangeEnded = useRef(false);
@@ -127,6 +131,7 @@ export function useVideoTransport(options: Options): PlaybackTransport & {
     if (!media || !video || !playbackUrl) return;
     let raf = 0, frame = 0;
     presented.current = null;
+    displayedFrame.current = null;
     const updateStatus = (waiting: boolean, failed = false) => setStatus(previous => ({
       source: playbackUrl, mediaId: media.id,
       // Initialization is latched; later seek buffering must not disable an active scrub.
@@ -147,8 +152,12 @@ export function useVideoTransport(options: Options): PlaybackTransport & {
     const startClock = () => { if (!raf && !video.paused && !video.ended) raf = requestAnimationFrame(tick); };
     const stopClock = () => { if (raf) cancelAnimationFrame(raf); raf = 0; updateClock(); };
     const onFrame = (_: number, info: VideoFrameCallbackMetadata) => {
-      presented.current = sourceTimeForPlayback(info.mediaTime);
-      if (video.paused) updateClock();
+      const previous = displayedFrame.current;
+      displayedFrame.current = presented.current = sourceTimeForPlayback(info.mediaTime);
+      if (video.paused) {
+        updateClock();
+        if (latest.current.trackPresentedFrames && previous !== displayedFrame.current) refreshPausedFrame(value => value + 1);
+      }
       frame = video.requestVideoFrameCallback(onFrame);
     };
     const onPlay = () => { latest.current.onPlaying(true); updateStatus(false); startClock(); };
@@ -192,7 +201,9 @@ export function useVideoTransport(options: Options): PlaybackTransport & {
   }, [options.media, options.videoRef, direction, playbackUrl, reverse.reverse?.fps, getCurrentTime, seekSourceTime, sourceTimeForPlayback, emitTime]);
 
   return {
-    kind: "video", time: options.clock.current, duration: options.media?.duration ?? 0,
+    kind: "video", time: options.clock.current,
+    presentedTime: options.videoRef.current && !("requestVideoFrameCallback" in options.videoRef.current) ? getCurrentTime() : displayedFrame.current,
+    duration: options.media?.duration ?? 0,
     fps: direction === "reverse" ? reverse.reverse?.fps ?? options.media?.fps ?? 30 : options.media?.fps ?? 30,
     ready: Boolean(options.media && status.mediaId === options.media.id && status.source === playbackUrl && status.ready),
     playing: Boolean(options.media && options.videoRef.current && !options.videoRef.current.paused),

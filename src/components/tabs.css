@@ -1,5 +1,6 @@
 .media-tab { position: relative; }
 .media-tab [role="tab"] { touch-action: none; flex: 1 1 auto; }
+.tab-thumbnail { width: 21px; height: 17px; object-fit: contain; vertical-align: middle; margin-right: 5px; }
 .media-tab.insertion-before::before, .media-tab.insertion-after::after, .tab-empty-insertion {
   position: absolute; top: 5px; bottom: 5px; width: 2px; background: var(--accent); content: ""; pointer-events: none;
 }
@@ -14,4 +15,4 @@
 .media-tabs.is-reordering .media-tab [role="tab"] {cursor:grabbing}
 .media-tab.comparison-source {border-bottom:2px solid #9bbce6;padding-bottom:0}
 .tab-compare-preview{position:fixed;z-index:150;display:flex;align-items:center;gap:6px;max-width:246px;padding:7px 9px;background:#182a34ed;color:#cde6f1;border:1px solid #78a9c2;border-radius:3px;font:11px var(--sans,Segoe UI,sans-serif);pointer-events:none;box-shadow:0 3px 12px #0008}.tab-compare-preview.is-invalid{background:#3c2525ed;border-color:#ae7770;color:#edbfb7}
-@media(prefers-reduced-motion:reduce){.media-tabs.is-reordering .media-tab{transition:none}}
+@media(prefers-reduced-motion:reduce){.media-tabs.is-reordering .media-tab:where(:not([data-allow-motion] *)){transition:none}}

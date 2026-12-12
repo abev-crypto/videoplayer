@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, unlinkSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import {chooseNativeComparison,setNativeComparisonOffset,resetNativeInputs,restoreNativeInputs,testUiDefaults} from './native-ui-helpers.mjs';
+import {confirmNativeSequence,chooseNativeComparison,setNativeComparisonOffset,resetNativeInputs,restoreNativeInputs,testUiDefaults} from './native-ui-helpers.mjs';
 
 // Actual native presentation/state acceptance. DOM rectangles verify UI geometry,
 // not GPU pixels; native-scene-state acknowledges successful native Present.
@@ -52,8 +52,10 @@ async function drop(path, target = "primary") {
   await action("drop", { path, target });
   const view = page.locator(target === "primary" ? ".add-tab" : ".video-stage");
   const box = await view.boundingBox(), ratio = await page.evaluate(() => devicePixelRatio || 1);
-  await invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [path], position: { x: (box.x + box.width / 2) * ratio, y: (box.y + box.height / 2) * ratio } } });
-  if(target==='primary'&&/\.(png|jpe?g)$/i.test(path)){
+  const isSequence = /\.(png|jpe?g)$/i.test(path);
+  await invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [isSequence ? dirname(path) : path], position: { x: (box.x + box.width / 2) * ratio, y: (box.y + box.height / 2) * ratio } } });
+  if (isSequence) await confirmNativeSequence(page);
+  if(target==='primary'&&isSequence){
     await page.locator('.primary-slot .sequence-picture').waitFor();
     // First-frame presentation precedes the document's autoplay effect. Even a
     // short sequence may finish before the test observes the Pause button.

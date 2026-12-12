@@ -29,7 +29,7 @@
 .viewport-edge-lens.is-x :is(.viewport-edge-start,.viewport-edge-end){width:4px;transform:translateX(-50%);cursor:ew-resize}
 .viewport-edge-lens.is-y :is(.viewport-edge-start,.viewport-edge-end){height:4px;transform:translateY(-50%);cursor:ns-resize}
 .viewport-edge-lens button:disabled{opacity:.35}
-@media(prefers-reduced-motion:reduce){.viewport-edge-lens{transition:none}}
+@media(prefers-reduced-motion:reduce){.viewport-edge-lens:where(:not([data-allow-motion] *)){transition:none}}
 .app .volume-value{width:38px;min-width:38px}
 .app .floating-controls .volume-value{width:33px;min-width:33px}
 .app .volume-control .volume-slider{width:104px;gap:4px}

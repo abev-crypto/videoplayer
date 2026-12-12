@@ -9,6 +9,7 @@ import { TimeControl } from "./TimeControl";
 import { useConfiguredSeek,useInteractionSettings } from "../hooks/useInteractionPreferences";
 import { useShortcuts } from "./ShortcutProvider";
 import type { ShortcutAction } from "../domain/shortcuts";
+import "./video-check.css";
 
 function Action({ icon, label, action, disabled, active, className = "",shortcut,sourceChange }: {
   icon: IconName; label: string; action(): void; disabled?: boolean; active?: boolean; className?: string;shortcut?:ShortcutAction;sourceChange?:boolean;
@@ -16,12 +17,13 @@ function Action({ icon, label, action, disabled, active, className = "",shortcut
 
 interface Props {
   viewControls?: ReactNode;
+  videoCheck?: Player["videoCheck"];
   player: Player; folder: FolderNavigation; compact?: boolean; skip: number; onSkip(value: number): void;
   inputRef: RefObject<HTMLInputElement | null>; onToggleTimeMode(): void; onAnnotations(): void;
   onTools(): void; toolsOpen: boolean; onFullscreen(): void; fullscreen: boolean;
 }
 /** Both styles compose the same playback and file actions, with no second transport. */
-export function TransportControls({ player: p, folder, compact = false, skip, onSkip, inputRef, onToggleTimeMode, onAnnotations, onFullscreen, fullscreen,viewControls }: Props) {
+export function TransportControls({ player: p, folder, compact = false, skip, onSkip, inputRef, onToggleTimeMode, onAnnotations, onFullscreen, fullscreen, viewControls, videoCheck }: Props) {
   const unavailable = !p.media, fileBusy = unavailable || Boolean(p.pendingLoad);
   const settings=useInteractionSettings(),configuredSeek=useConfiguredSeek(p,skip),unit=settings?.seekUnit==='frames'?'f':'s';
   return <>
@@ -53,11 +55,20 @@ export function TransportControls({ player: p, folder, compact = false, skip, on
     </WheelSelect>
     <TimeControl player={p} skip={skip} inputRef={inputRef} onToggleMode={onToggleTimeMode}/>
     <span className="transport-space"/>
-    {!compact && <>
+    {!compact &&
       <Action icon="undo" shortcut="revertSeek" label="Return to previous position (Shift+Backspace)" disabled={unavailable || !p.canRevertSeek} action={p.revertSeek} className="compact-secondary"/>
+    }
+    {(!compact || videoCheck) && <>
       <Action icon="markerPrevious" shortcut="markerPrevious" label="Previous marker" disabled={unavailable || !p.hasPreviousMarker} action={() => p.jumpMarker(-1)}/>
       <Action icon="markerNext" shortcut="markerNext" label="Next marker" disabled={unavailable || !p.hasNextMarker} action={() => p.jumpMarker(1)}/>
     </>}
+    {videoCheck && <CommandButton label={videoCheck.scan ? "Cancel video check" : "Check video"} className="video-check-button"
+      data-video-check aria-haspopup="menu" aria-busy={Boolean(videoCheck.scan)} disabled={!videoCheck.available}
+      onClick={videoCheck.run}>
+      {!videoCheck.scan ? "Check" : videoCheck.scan.progress === null ? "…" : `${Math.floor(videoCheck.scan.progress * 100)}%`}
+      {videoCheck.scan && <span className="video-check-progress" aria-hidden="true"
+        style={{ width: videoCheck.scan.progress === null ? "25%" : `${videoCheck.scan.progress * 100}%` }}/>}
+    </CommandButton>}
     {!compact&&<Action icon="loop" shortcut="loop" label="Loop (L)" active={p.review.loop.enabled} disabled={unavailable} action={p.toggleLoop}/>}
     {!compact && <>
       <Action icon="marker" shortcut="markerAdd" label="Add marker (M)" disabled={unavailable} action={() => p.addMarker("", "amber")} className="compact-secondary"/>

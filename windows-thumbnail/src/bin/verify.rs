@@ -1,5 +1,5 @@
 //! Native acceptance tool: real DLL COM interfaces and the Windows Shell image factory.
-use frame_thumbnail_provider::{CLSID, CLSID_TEXT};
+use frame_thumbnail_provider::{CLSID, CLSID_TEXT, IMAGE_CLSID, IMAGE_CLSID_TEXT};
 use std::{
     collections::HashSet,
     env,
@@ -269,8 +269,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
     };
     let mut pointer = std::ptr::null_mut();
+    let verify_image = env::var_os("FRAME_VERIFY_IMAGE").is_some();
+    let class = if verify_image { IMAGE_CLSID } else { CLSID };
     unsafe {
-        function(&CLSID, &IClassFactory::IID, &mut pointer).ok()?;
+        function(&class, &IClassFactory::IID, &mut pointer).ok()?;
     }
     let factory = unsafe { IClassFactory::from_raw(pointer) };
     let output = env::var_os("FRAME_VERIFY_OUTPUT_DIR")
@@ -435,7 +437,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     unsafe{cache.GetThumbnail(&shell,128,flags,Some(&mut shared),None,None)?;}
                     println!("INFO {name} extraction completed in{}ms",started.elapsed().as_millis());
                     let bitmap=unsafe{shared.ok_or("Shell did not return a bitmap")?.Detach()?};
-                    if source_handler.eq_ignore_ascii_case(CLSID_TEXT) {
+                    if source_handler.eq_ignore_ascii_case(CLSID_TEXT) || source_handler.eq_ignore_ascii_case(IMAGE_CLSID_TEXT) {
                         verify_pixels(&format!("Actual {name} {}",filename.display()),bitmap,&output.join(format!("force-shell-{index}-{}.bmp",name.replace(' ',"-"))))?;
                     } else {
                         // A foreign provider may return a source-sized image to

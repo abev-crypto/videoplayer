@@ -1,0 +1,10 @@
+[package]
+name = "videotape-image-codecs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["dds", "hdr", "jpeg", "pnm", "qoi", "tga"] }
+flate2 = "1"
+exr = { version = "1.74", default-features = false }

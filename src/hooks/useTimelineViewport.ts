@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { constrainTimeline, panTimeline, timelineRange, zoomTimeline } from "../domain/timeline";
-import type { TimelineRange } from "../domain/timeline";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { constrainTimeline, scrollTimelineToTime, zoomTimeline } from "../domain/timeline";
+import type { TimelineAutoScroll, TimelineRange } from "../domain/timeline";
+import type { PlaybackDirection } from "../domain/playbackDirection";
 
-export function useTimelineViewport(mediaId: string | undefined, duration: number, time: number, selection?: TimelineRange) {
-  const base = selection ?? timelineRange(duration);
+export function useTimelineViewport(mediaId: string | undefined, base: TimelineRange, {
+  time, autoScroll, playback, isDragging,
+}: {
+  time: number;
+  autoScroll: TimelineAutoScroll;
+  playback?: PlaybackDirection;
+  isDragging(): boolean;
+}) {
   const key = `${mediaId}|${base.start}|${base.end}`;
   const [saved, setSaved] = useState<{ key: string; range: TimelineRange } | null>(null);
   const range = saved?.key === key ? constrainTimeline(saved.range, base) : base;
@@ -16,20 +23,17 @@ export function useTimelineViewport(mediaId: string | undefined, duration: numbe
   useEffect(() => {
     setSaved(value => value?.key === key ? value : null);
   }, [key]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (isDragging()) return;
     const view = current.current;
-    if (time < base.start || time > base.end) return;
-    if (time < view.start || time > view.end) {
-      const span = view.end - view.start;
-      update(constrainTimeline({ start: time - span / 2, end: time + span / 2 }, base));
-    }
-  }, [time, base.start, base.end, update]);
+    const next = scrollTimelineToTime(view, { start: base.start, end: base.end }, time, autoScroll, playback);
+    if (next.start !== view.start || next.end !== view.end) update(next);
+  }, [time, base.start, base.end, autoScroll, playback, isDragging, update]);
   return {
     range,
     setRange:update,
     zoomed: range.end - range.start < base.end - base.start - .0001,
     zoom: (factor: number, fraction = .5) => update(zoomTimeline(current.current, base, factor, fraction)),
-    pan: (seconds: number) => update(panTimeline(current.current, base, seconds)),
     reset: () => update(base),
   };
 }

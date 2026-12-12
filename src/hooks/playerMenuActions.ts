@@ -6,9 +6,10 @@ import type { ComparisonController } from "./useComparison";
 import type { useUiPreferences } from "./useUiPreferences";
 import { desktop } from "../infrastructure/desktop";
 import {shortcutLabel} from '../domain/shortcuts';
+import { timelineAutoScrollOptions } from "../domain/timeline";
 interface Owners {
   p:Player;tabs:Tabs;comparison:ComparisonController;ui:ReturnType<typeof useUiPreferences>;fullscreen:boolean;flipX:boolean;
-  flip():void;fit():void;open():void;copy():void;settings():void;recover():void;
+  flip():void;fit():void;open():void;copy():void;saveImage():void;settings():void;recover():void;
   editMarker(id:string):void;editAnnotation(id:string):void;addAnnotation(time:number):void;
   deleteAnnotation(id:string):void;
 }
@@ -41,6 +42,9 @@ export function playerMenuActions(target:ContextTarget,o:Owners):ContextMenuItem
   if(target.kind==='timeline')return[
     {label:'Add marker here',icon:'marker',disabled:target.time===undefined||!p.canNavigateTo(target.time),action:()=>p.addMarkerAt(target.time!)},
     {label:'Add annotation here',icon:'text',disabled:target.time===undefined||!p.canNavigateTo(target.time),action:()=>o.addAnnotation(target.time!)},snapping,
+    {label:'Timeline auto-scroll',icon:'arrow',children:timelineAutoScrollOptions.map(({value,label})=>({
+      label,icon:'arrow',checked:ui.value.timelineAutoScroll===value,action:()=>ui.update({timelineAutoScroll:value}),
+    }))},
   ];
   if(target.kind==='marker'){
     const marker=p.review.markers.find(item=>item.id===target.id);
@@ -55,7 +59,18 @@ export function playerMenuActions(target:ContextTarget,o:Owners):ContextMenuItem
       {label:'Go to annotation',icon:'arrow',disabled:jumpTime===null,action:()=>{if(jumpTime!==null)p.seek(jumpTime);}},
       {label:'Delete annotation',icon:'trash',disabled:!annotation,action:()=>o.deleteAnnotation(target.id!)}];
   }
-  if(unavailable)return[{label:'Open video…',sourceChange:true,icon:'folder',action:o.open,shortcut:key('open')},{label:'Settings…',icon:'window',action:o.settings}];
+  const openFile:ContextMenuItem={label:'Open video or image…',sourceChange:true,icon:'folder',action:o.open,shortcut:key('open')};
+  if(unavailable)return[openFile,{label:'Settings…',icon:'window',action:o.settings}];
+  if(p.media?.stillImage)return [
+    openFile,
+    {label:'Copy image',icon:'copy',disabled:Boolean(p.busy),shortcut:key('copy'),action:o.copy},
+    {label:'Resize / Convert…',icon:'download',disabled:Boolean(p.busy),shortcut:key('saveImage'),action:o.saveImage},
+    {label:'Previous image',icon:'filePrevious',sourceChange:true,disabled:!tabs.folder.previous||Boolean(p.busy),shortcut:key('previousFile'),action:()=>void tabs.folder.openAdjacent(-1).catch(p.report)},
+    {label:'Next image',icon:'fileNext',sourceChange:true,disabled:!tabs.folder.next||Boolean(p.busy),shortcut:key('nextFile'),action:()=>void tabs.folder.openAdjacent(1).catch(p.report)},
+    {label:'Flip horizontally',icon:'flip',checked:o.flipX,action:o.flip},
+    {label:'Fit image',icon:'expand',action:o.fit},
+    {label:'Show in Explorer',icon:'folder',action:()=>void desktop.revealMedia(p.media!.id).catch(p.report)},
+  ];
   return[
     {label:p.playing?'Pause':'Play',icon:p.playing?'pause':'play',action:p.togglePlay,shortcut:key('play')},
     {label:'Comparison',icon:'split',children:[

@@ -11,10 +11,12 @@ import {useHudMenuActivity} from './HudActivity';
 export interface ContextMenuItem {
   label: string;
   icon: IconName;
+  iconClassName?: string;
   action?: () => void;
   children?: ContextMenuItem[];
   disabled?: boolean;
   checked?: boolean;
+  keepOpen?: boolean;
   shortcut?: string;
   sourceChange?:boolean;
 }
@@ -65,7 +67,7 @@ export function ContextMenu({ at, items, onClose, portalRoot, label="Video actio
       if (!playback&&element.contains(document.activeElement) && previous instanceof HTMLElement) previous.focus();
     };
   }, [at, onClose,playback]);
-  const select=(item:ContextMenuItem)=>{onClose();return item.action?.();};
+  const select=(item:ContextMenuItem)=>{if(!item.keepOpen)onClose();return item.action?.();};
   return createPortal(<Fragment>
     <div ref={menu} className="frame-context-menu" role="menu" aria-label={label}
       style={{ left: position.x, top: position.y }}
@@ -90,7 +92,7 @@ export function ContextMenu({ at, items, onClose, portalRoot, label="Video actio
         onPointerEnter={event=>{parentButton.current=event.currentTarget;setChildLabel(item.children?item.label:null);}}
         onFocus={event=>{parentButton.current=event.currentTarget;}}
         onClick={event=>{if(item.children){parentButton.current=event.currentTarget;setChildLabel(item.label);}else return select(item);}}>
-        <Icon name={item.icon} size={15}/><span>{item.label}</span>
+        <Icon name={item.icon} size={15} className={item.iconClassName}/><span>{item.label}</span>
         {item.shortcut && <kbd>{item.shortcut}</kbd>}
         {item.checked && <Icon name="check" size={13}/>}
         {item.children&&<Icon name="chevron" size={12}/>}
@@ -100,7 +102,7 @@ export function ContextMenu({ at, items, onClose, portalRoot, label="Video actio
       onKeyDown={event=>{if(playback)return;const buttons=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')),index=buttons.indexOf(document.activeElement as HTMLButtonElement);
         if(event.key==='Escape'||event.key==='ArrowLeft'){setChildLabel(null);if(!playback)parentButton.current?.focus();}
         else if(event.key==='ArrowDown')buttons[(index+1)%buttons.length]?.focus();else if(event.key==='ArrowUp')buttons[(index-1+buttons.length)%buttons.length]?.focus();else if(event.key==='Home')buttons[0]?.focus();else if(event.key==='End')buttons.at(-1)?.focus();else return;event.preventDefault();event.stopPropagation();}}>
-      {child.children?.map(item=><CommandButton variant="menu" label={item.label} data-source-change={item.sourceChange||undefined} shortcut={item.shortcut} key={item.label} role={item.checked===undefined?'menuitem':'menuitemcheckbox'} aria-checked={item.checked} disabled={item.disabled} onClick={()=>select(item)}><Icon name={item.icon} size={15}/><span>{item.label}</span>{item.checked&&<Icon name="check" size={13}/>}</CommandButton>)}
+      {child.children?.map(item=><CommandButton variant="menu" label={item.label} data-source-change={item.sourceChange||undefined} shortcut={item.shortcut} key={item.label} role={item.checked===undefined?'menuitem':'menuitemcheckbox'} aria-checked={item.checked} disabled={item.disabled} onClick={()=>select(item)}><Icon name={item.icon} size={15} className={item.iconClassName}/><span>{item.label}</span>{item.checked&&<Icon name="check" size={13}/>}</CommandButton>)}
     </div>}
     </Fragment>, portalRoot ?? document.body,
   );

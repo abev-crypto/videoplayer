@@ -86,7 +86,28 @@ try{
     }
   }
   check('Classic/Simple and both fullscreen styles paint distinct Instant/Slide/Fade hover entrances');
-  await page.emulateMedia({reducedMotion:'reduce'});const reduced=await sampleChrome('slide','classic');assert.ok(reduced.every(frame=>frame.opacity===0||frame.opacity===1));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const reduced=await sampleChrome('slide','classic');assert.ok(reduced.every(frame=>frame.opacity===0||frame.opacity===1));
+
+  await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('player_window_action',{action:'toggleFullscreen'}));
+  await patch({barsVisibility:'always'});
+  const motionPopup=page.waitForEvent('popup');await page.locator('.preview').first().focus();await page.keyboard.press('Control+,');
+  const motionSettings=await motionPopup;
+  await motionSettings.emulateMedia({reducedMotion:'reduce'});
+  const motionPreference=motionSettings.getByLabel('Motion preference',{exact:true});
+  await motionSettings.getByText('System animation effects are off',{exact:true}).waitFor();
+  assert.equal(await motionPreference.inputValue(),'system');
+  await motionPreference.selectOption('allow');
+  await page.waitForFunction(()=>window.prefs.allowMotion===true&&document.querySelector('.app').hasAttribute('data-allow-motion'));
+  assert.ok(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches));
+  await motionSettings.getByRole('button',{name:'Close settings',exact:true}).click();
+  samples=await sampleZoom(2);assert.ok(samples.some(row=>row[0]>1&&row[0]<2));
+  const allowed=await sampleChrome('slide','classic');assert.ok(allowed.some(frame=>frame.shown&&frame.opacity>0&&frame.opacity<1&&frame.y<0));
+
+  await patch({allowMotion:false});
+  await page.locator('.app[data-allow-motion]').waitFor({state:'detached'});
+  const restored=await sampleChrome('slide','classic');assert.ok(restored.every(frame=>frame.opacity===0||frame.opacity===1));
+  check('Allow animations restores slide and smooth zoom while the system reduces motion, and Follow system restores reduced motion');
   assert.match(effects.background,/rgba\(.+, 0\./);assert.equal(effects.opacity,'1');assert.equal(solid,'rgb(20, 25, 30)');
   check('Settings uses a translucent background with full-opacity readable text; effects Off restores a solid surface');
   assert.deepEqual(errors,[]);writeFileSync(join(output,'results.json'),JSON.stringify({checks:checks.length,cases:checks},null,2));

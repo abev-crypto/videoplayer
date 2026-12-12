@@ -1,11 +1,11 @@
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-/** Both the installer choices and native registration use SUPPORTED_EXTENSIONS. */
+/** The installer choices mirror the native video and image extension lists. */
 export function writeFileTypePage(root,extensions){
  const vars=extensions.flatMap(e=>[`Var FrameType_${e}`,`Var FrameChecked_${e}`]);
  const build=extensions.flatMap(e=>[`\${If} $FrameChecked_${e} == 1`,`  StrCpy $FrameFileTypes "$FrameFileTypes,${e}"`,`\${EndIf}`]);
  const load=extensions.flatMap(e=>[`StrCpy $FrameChecked_${e} 1`,`\${If} $1 != "legacy"`,`  \${StrLoc} $2 $0 ",${e}," ">"`,`  StrCpy $FrameChecked_${e} 0`,`  \${If} $2 != ""`,`    StrCpy $FrameChecked_${e} 1`,`  \${EndIf}`,`\${EndIf}`]);
- const controls=extensions.flatMap((e,i)=>{const col=i%3,row=Math.floor(i/3);return[`\${NSD_CreateCheckbox} ${col*33}% ${42+row*8}% 32% 8% ".${e.toUpperCase()}"`,`Pop $FrameType_${e}`,`\${NSD_SetState} $FrameType_${e} $FrameChecked_${e}`];});
+ const controls=extensions.flatMap((e,i)=>{const col=i%5,row=Math.floor(i/5);return[`\${NSD_CreateCheckbox} ${col*20}% ${40+row*6}% 19% 6% ".${e.toUpperCase()}"`,`Pop $FrameType_${e}`,`\${NSD_SetState} $FrameType_${e} $FrameChecked_${e}`];});
  const leave=extensions.map(e=>`\${NSD_GetState} $FrameType_${e} $FrameChecked_${e}`);
  const set=value=>extensions.map(e=>`\${NSD_SetState} $FrameType_${e} ${value}`);
  const code=[`; Generated from the native supported-extension list.`,

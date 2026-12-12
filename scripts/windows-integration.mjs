@@ -8,10 +8,13 @@ export function prepareIntegrationInclude(root, profile = "release") {
   const native = readFileSync(join(root, "src-tauri/src/shell_integration.rs"), "utf8");
   const provider = readFileSync(join(root, "windows-thumbnail/src/lib.rs"), "utf8");
   const formats = readFileSync(join(root, "src-tauri/src/video_files.rs"), "utf8");
+  const imageFormats = readFileSync(join(root, "src-tauri/src/image_files.rs"), "utf8");
+  const extraImageFormats = readFileSync(join(root, "image-codecs/src/lib.rs"), "utf8");
   const owner = native.match(/const OWNER: &str = "([^"]+)"/)?.[1];
   const installedPrefix = native.match(/const INSTALLED_PROGID_PREFIX: &str = "([^"]+)"/)?.[1];
   const clsid = provider.match(/pub const CLSID_TEXT: &str = "([^"]+)"/)?.[1];
-  const extensions = [...(formats.match(/SUPPORTED_EXTENSIONS[^=]*=\s*&\[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/"([a-z0-9]+)"/g)].map(match => match[1]);
+  const extensions = [formats, imageFormats, extraImageFormats].flatMap(source =>
+    [...(source.match(/EXTENSIONS[^=]*=\s*&\[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/"([a-z0-9]+)"/g)].map(match => match[1]));
   if (!owner || !clsid || !installedPrefix || extensions.length === 0) throw new Error("The Windows integration identity could not be read.");
   const dll = join(root, "windows-thumbnail/target/release/frame_thumbnail_provider.dll");
   const sha256 = createHash("sha256").update(readFileSync(dll)).digest("hex");

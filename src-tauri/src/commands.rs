@@ -28,7 +28,8 @@ pub async fn remember_recent(state: State<'_, Arc<AppState>>, history: State<'_,
     let session=state.session(&id)?;
     if crate::remote_sources::is_url(&session.source_info.path){return history.list();}
     let source = session.source.clone();
-    let history = history.inner().clone(); blocking(move || history.remember(&source)).await
+    let sequence = if session.source_info.still_image { Some(false) } else { session.sequence.as_ref().map(|_| true) };
+    let history = history.inner().clone(); blocking(move || history.remember(&source, sequence)).await
 }
 #[tauri::command]
 pub async fn clear_recent_files(history: State<'_, Arc<crate::recent_files::RecentFiles>>) -> Result<(), String> {
@@ -40,23 +41,36 @@ pub async fn open_media(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     operation_id: Option<String>,
+    sequence_images: Option<bool>,
 ) -> Result<Option<MediaSession>, String> {
     let state = state.inner().clone();
     blocking(move || {
         let operation = state.operations.begin(operation_id.as_deref())?;
         operation.token().check()?;
+        let formats = crate::video_files::SUPPORTED_EXTENSIONS.iter()
+            .copied()
+            .chain(crate::image_files::extensions())
+            .collect::<Vec<_>>();
+        let images = crate::image_files::extensions().collect::<Vec<_>>();
         let selected = app
             .dialog()
             .file()
-            .set_title("Open video or image sequence")
+            .set_title(if sequence_images.unwrap_or(false) { "Open comparison source" } else { "Open video or image" })
+            .add_filter("Videos and images", &formats)
             .add_filter("Video", crate::video_files::SUPPORTED_EXTENSIONS)
-            .add_filter("Image sequence", crate::image_sequences::EXTENSIONS)
+            .add_filter("Images", &images)
             .blocking_pick_file();
         selected
             .map(|file| {
-                file.into_path()
-                    .map_err(|error| error.to_string())
-                    .and_then(|path| state.open_cancellable(&app, &path, Some(operation.token())))
+                let path = file.into_path().map_err(|error| error.to_string())?;
+                if sequence_images.unwrap_or(false) && crate::image_sequences::supported(&path) {
+                    let inspection = state.image_sequences.inspect_cancellable(&path, Some(operation.token()))?
+                        .ok_or("The selected image sequence was not found.")?;
+                    let group = inspection.suggested_group_id.as_deref().ok_or("The selected image sequence was not found.")?;
+                    let result = state.open_sequence(&app, &inspection.id, group, None)?;
+                    return state.accept_loaded(result, Some(operation.token()));
+                }
+                state.open_cancellable(&app, &path, Some(operation.token()))
             })
             .transpose()
     })
@@ -111,6 +125,7 @@ pub async fn inspect_sequence(
     state: State<'_, Arc<AppState>>,
     path: Option<String>,
     operation_id: Option<String>,
+    folder_only: Option<bool>,
 ) -> Result<Option<crate::model::SequenceInspection>, String> {
     if path.as_deref().is_some_and(crate::remote_sources::is_url){return Ok(None);}
     let state = state.inner().clone();
@@ -129,6 +144,7 @@ pub async fn inspect_sequence(
                 .transpose()?
         };
         selected
+            .filter(|path| !folder_only.unwrap_or(false) || path.is_dir())
             .map(|path| state.image_sequences.inspect_cancellable(&path, Some(operation.token())))
             .transpose()
             .map(Option::flatten)
@@ -213,6 +229,40 @@ pub fn retain_media(state: State<'_, Arc<AppState>>, id: String) -> Result<Media
 
 #[tauri::command]
 pub fn cancel_operation(state: State<'_, Arc<AppState>>, operation_id: String) -> Result<(), String> { state.operations.cancel(&operation_id) }
+
+#[tauri::command]
+pub async fn check_video(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    operation_id: String,
+) -> Result<crate::video_check::Report, String> {
+    use tauri::Emitter;
+
+    let state = state.inner().clone();
+    blocking(move || {
+        let operation = state.operations.begin(Some(&operation_id))?;
+        let session = state.session(&id)?;
+        if session.source_info.still_image || session.sequence.is_some() || crate::remote_sources::is_url(&session.source_info.path) {
+            return Err("Choose a local video file to check.".into());
+        }
+        let duration = session.source_info.duration;
+        crate::video_check::scan(
+            &state.processes,
+            &state.ffmpeg,
+            &session.source,
+            session.source_start_time,
+            operation.token(),
+            move |time| {
+                if duration.is_finite() && duration > 0. {
+                    let _ = app.emit("conversion-progress", crate::model::ConversionProgress {
+                        media_id: operation_id.clone(), progress: (time / duration).clamp(0., 0.99),
+                    });
+                }
+            },
+        )
+    }).await
+}
 
 #[tauri::command]
 pub fn take_pending_files(
@@ -354,6 +404,7 @@ pub async fn prepare_reverse(
 pub async fn list_sibling_videos(
     state: State<'_, Arc<AppState>>,
     id: String,
+    mixed: Option<bool>,
 ) -> Result<Vec<crate::video_files::VideoFile>, String> {
     let state = state.inner().clone();
     blocking(move || {
@@ -361,9 +412,50 @@ pub async fn list_sibling_videos(
         if session.sequence.is_some() || crate::remote_sources::is_url(&session.source_info.path) {
             return Ok(Vec::new());
         }
-        crate::video_files::siblings(&session.source)
+        if mixed.unwrap_or(false) { crate::video_files::list(&session.source, true) }
+        else { crate::video_files::siblings(&session.source) }
     })
     .await
+}
+
+#[tauri::command]
+pub async fn sibling_thumbnail(
+    app: AppHandle, state: State<'_, Arc<AppState>>, id: String, name: String, operation_id: String,
+) -> Result<String, String> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let operation = state.operations.begin(Some(&operation_id))?;
+        state.sibling_thumbnail(&app, &id, &name, operation.token())
+    }).await
+}
+
+#[tauri::command]
+pub async fn pick_slide_images(app: AppHandle) -> Result<Vec<String>, String> {
+    blocking(move || {
+        let formats = crate::image_files::extensions().collect::<Vec<_>>();
+        app.dialog().file().set_title("Choose slideshow images").add_filter("Images", &formats)
+            .blocking_pick_files().unwrap_or_default().into_iter().map(|file| {
+                let path = file.into_path().map_err(|error| error.to_string())?;
+                if !crate::image_files::supported(&path) { return Err("Choose only still images.".into()); }
+                Ok(crate::media::display_path(&path))
+            }).collect()
+    }).await
+}
+
+#[tauri::command]
+pub async fn save_image(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    options: crate::image_export::Options,
+    operation_id: Option<String>,
+) -> Result<Option<String>, String> {
+    let session = state.session(&id)?;
+    let state = state.inner().clone();
+    blocking(move || {
+        let operation = state.operations.begin(operation_id.as_deref())?;
+        crate::image_export::save(&app, &session, options, operation.token())
+    }).await
 }
 
 #[tauri::command]

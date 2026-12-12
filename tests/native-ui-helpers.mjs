@@ -1,6 +1,12 @@
 /** UI-level helpers shared by exclusive native acceptance scripts. */
 export const nativeInvoke=(page,command,args={})=>page.evaluate(({command,args})=>window.__TAURI_INTERNALS__.invoke(command,args),{command,args});
 
+export async function confirmNativeSequence(page) {
+  const picker = page.getByRole("dialog", { name: "Open image sequence", exact: true });
+  await picker.getByRole("button", { name: "Open", exact: true }).click();
+  await picker.waitFor({ state: "detached" });
+}
+
 export async function revealNativeHeader(page){
   await page.mouse.move(12,2);
   await page.waitForFunction(()=>document.querySelector('.app')?.classList.contains('header-visible'));

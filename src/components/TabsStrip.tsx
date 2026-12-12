@@ -13,6 +13,8 @@ import {thumbnailPaletteKey} from '../domain/thumbnailPalette';
 import type {CSSProperties} from 'react';
 import "./tabs.css";
 import {useShortcuts} from './ShortcutProvider';
+import {desktop} from '../infrastructure/desktop';
+import {LoadOperation} from '../hooks/loadOperation';
 
 /** CSS-pixel hit testing shared by HTML drag and native file-drop routing. */
 export function tabInsertionIndex(element: HTMLElement, clientX: number, excludeId?: string): number {
@@ -22,7 +24,7 @@ export function tabInsertionIndex(element: HTMLElement, clientX: number, exclude
 }
 interface Props {
   onCompare?(id:string,x:number,y:number):void;comparisonTarget?(x:number,y:number):boolean;canCompare?(id:string,x:number,y:number):boolean;comparisonLabel?(id:string,x:number,y:number):string;onMediaHover?(id:string|null,x?:number,y?:number):void;
-  tabs: ReviewTab[]; activeId: string | null; busy?: boolean; comparisonPath?: string;comparisonPaths?:string[];
+  tabs: ReviewTab[]; activeId: string | null; activeImageReady?: boolean; busy?: boolean; comparisonPath?: string;comparisonPaths?:string[];
   onSelect(id: string): void; onClose(id: string): void; onReorder(ids: string[]): void; onOpen(): void;
   stripRef?: RefObject<HTMLDivElement | null>; newTabRef?: RefObject<HTMLSpanElement | null>;
   insertionIndex?: number | null; onInsertionChange?(index: number | null): void;
@@ -32,8 +34,24 @@ interface TabGesture {
   viewportLeft: number; viewportWidth: number; maxScroll: number; slots: TabReorderSlot[];
 }
 interface TabMotion { id: string; offset: number; offsets: Map<string, number> }
-export function TabsStrip({ tabs, activeId, busy = false, onSelect, onClose, onReorder, onOpen, stripRef, newTabRef, insertionIndex = null, onInsertionChange,comparisonPath,comparisonPaths,onCompare,comparisonTarget,canCompare,comparisonLabel,onMediaHover }: Props) {
+function StillImageThumbnail({id, ready}: {id: string; ready: boolean}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const palettes = useThumbnailPalette();
+  useEffect(() => {
+    if (!ready || src) return;
+    const operation = new LoadOperation("image-thumbnail", "Image thumbnail", desktop.cancelOperation);
+    void operation.wait(desktop.thumbnail(id, 0, operation.operationId))
+      .then(setSrc, () => {})
+      .finally(() => operation.complete());
+    return () => { operation.cancel(); };
+  }, [id, ready, src]);
+  return src ? <img className="tab-thumbnail" src={src} alt="" draggable={false} crossOrigin="anonymous"
+    onLoad={event => palettes?.capture(id, event.currentTarget)}/> : null;
+}
+
+export function TabsStrip({ tabs, activeId, activeImageReady = false, busy = false, onSelect, onClose, onReorder, onOpen, stripRef, newTabRef, insertionIndex = null, onInsertionChange,comparisonPath,comparisonPaths,onCompare,comparisonTarget,canCompare,comparisonLabel,onMediaHover }: Props) {
   const shortcuts=useShortcuts();
+  const addLabel = `${tabs.find(tab => tab.id === activeId)?.media.stillImage ? "Add tab" : "Add video tab"} (${shortcuts.label('newTab')})`;
   const palettes=useThumbnailPalette();
   const ownRef = useRef<HTMLDivElement>(null), ref = stripRef ?? ownRef;
   const ids = useMemo(() => tabs.map(tab => tab.id), [tabs]);
@@ -156,13 +174,14 @@ export function TabsStrip({ tabs, activeId, busy = false, onSelect, onClose, onR
             const id = event.key === "Home" ? ids[0] : event.key === "End" ? ids.at(-1) : adjacentTab(ids, tab.id, event.key === "ArrowLeft" ? -1 : 1);
             if (id) onSelect(id);
           }}>
+          {tab.media.stillImage && <StillImageThumbnail id={tab.id} ready={tab.id === activeId && activeImageReady}/>}
           {tab.name}
         </CommandButton>
         <CommandButton label={`Close ${tab.name}`} variant="icon" aria-label={`Close ${tab.name}`} disabled={busy} onClick={() => onClose(tab.id)}><Icon name="close" size={11}/></CommandButton>
       </div>})}
       {!tabs.length && insertionIndex !== null && <span className="tab-empty-insertion"/>}
     </div>
-    <span ref={newTabRef} className="new-tab-target"><CommandButton label={`Add video tab (${shortcuts.label('newTab')})`} variant="icon" className="add-tab" aria-label={`Add video tab (${shortcuts.label('newTab')})`} onClick={onOpen}><Icon name="plus" size={14}/></CommandButton></span>
+    <span ref={newTabRef} className="new-tab-target"><CommandButton label={addLabel} variant="icon" className="add-tab" aria-label={addLabel} onClick={onOpen}><Icon name="plus" size={14}/></CommandButton></span>
     {compareDrop&&createPortal(<div className={`tab-compare-preview${compareDrop.allowed?'':' is-invalid'}`} role="status" aria-label={compareDrop.label} style={{left:Math.min(innerWidth-250,Math.max(4,compareDrop.x+12)),top:Math.min(innerHeight-42,compareDrop.y+12)}}><Icon name="split"/>{compareDrop.label}</div>,document.body)}
   </>;
 }

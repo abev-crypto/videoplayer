@@ -154,6 +154,7 @@ impl Fixture {
             converted: false,
             has_audio: streams.iter().any(|s| s["codec_type"] == "audio"),
             can_probe: true,
+            still_image: false,
             sequence: None,
         }
     }

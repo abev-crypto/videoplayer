@@ -14,16 +14,16 @@ export class NativeSceneController {
   private unlisten?: () => void;
   private subscription: Promise<void>;
   private readonly api: NativePlaybackAPI;
-  private readonly changed: (active: boolean, error: string | null) => void;
+  private readonly changed: (active: boolean, error: string | null, scene?: NativePictureScene) => void;
   private readonly nextId: () => number;
-  constructor(api: NativePlaybackAPI, changed: (active: boolean, error: string | null) => void, nextId: () => number) {
+  constructor(api: NativePlaybackAPI, changed: (active: boolean, error: string | null, scene?: NativePictureScene) => void, nextId: () => number) {
     this.api = api; this.changed = changed; this.nextId = nextId;
     this.subscription = api.subscribeScene(state => this.receive(state)).then(unlisten => { if (this.disposed) unlisten(); else this.unlisten = unlisten; });
   }
   private receive(state: NativeSceneState) {
     if (this.disposed || state.sceneId !== this.current?.sceneId) return;
-    if (state.error) { this.error = state.error; this.changed(this.active, this.error); }
-    else if (state.ready && this.current.planes.length) { this.active = true; this.error = null; this.changed(true, null); }
+    if (state.error) { this.error = state.error; this.changed(this.active, this.error, this.current); }
+    else if (state.ready && this.current.planes.length) { this.active = true; this.error = null; this.changed(true, null, this.current); }
   }
   submit(pictures: ScenePictures) {
     if (this.disposed) return;
@@ -43,9 +43,9 @@ export class NativeSceneController {
       while (this.pending && !this.disposed) {
         const scene = this.pending; this.pending = null;
         try { await this.api.scene(scene); }
-        catch (reason) { if (!this.disposed && scene === this.current) { this.error = reason instanceof Error ? reason.message : String(reason); this.changed(this.active, this.error); } }
+        catch (reason) { if (!this.disposed && scene === this.current) { this.error = reason instanceof Error ? reason.message : String(reason); this.changed(this.active, this.error, scene); } }
       }
-    } catch (reason) { if (!this.disposed) this.changed(false, reason instanceof Error ? reason.message : String(reason)); }
+    } catch (reason) { if (!this.disposed) this.changed(false, reason instanceof Error ? reason.message : String(reason), this.current ?? undefined); }
     finally { this.sending = false; }
   }
   dispose() {

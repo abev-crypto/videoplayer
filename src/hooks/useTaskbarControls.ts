@@ -8,7 +8,7 @@ import type {useDesktopPreferences} from './useDesktopPreferences';
 export function useTaskbarControls(player: Player, folder?: FolderNavigation,preferences?:ReturnType<typeof useDesktopPreferences>) {
   const current = useRef({ player, folder,preferences });
   current.current = { player, folder,preferences };
-  const enabled = Boolean(player.media && player.ready);
+  const enabled = Boolean(player.media && !player.media.stillImage && player.ready);
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
@@ -16,7 +16,7 @@ export function useTaskbarControls(player: Player, folder?: FolderNavigation,pre
       const { player: p, folder: navigation,preferences:windowPreferences } = current.current;
       if(action==='toggle-always-on-top'){if(!windowPreferences?.pending)void windowPreferences?.toggleAlwaysOnTop();return;}
       if (!p.media || !p.ready) return;
-      if (action === "toggle-play") p.togglePlay();
+      if (action === "toggle-play" && !p.media.stillImage) p.togglePlay();
       else if (!p.busy && navigation && action === "previous-file") void navigation.openAdjacent(-1).catch(p.report);
       else if (!p.busy && navigation && action === "next-file") void navigation.openAdjacent(1).catch(p.report);
     }).then(dispose => {

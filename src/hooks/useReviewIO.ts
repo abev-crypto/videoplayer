@@ -4,7 +4,7 @@ import type { NormalizedCrop } from "../domain/geometry";
 import { desktop } from "../infrastructure/desktop";
 import type { Player } from "./usePlayer";
 import { activeAnnotations } from "../domain/annotations";
-import type { ExportRequest } from "../shared/contracts";
+import type { ExportRequest, ImageExportOptions } from "../shared/contracts";
 import { screenshotName } from "../domain/screenshotNaming";
 import { useLoadScope } from "./useLoadScope";
 import type { LoadOperation } from "./loadOperation";
@@ -118,9 +118,19 @@ export function useReviewIO(
     const p = latest.current;
     if (closing.current || !p.media || p.busy || exports.current) return;
     if (p.media.sequence && !p.ready) { p.setNotice("Wait for a sequence frame to be displayed."); return; }
-    return runExport("Copying frame image...", requestFor("png"), async (request, operation) => {
+    const still = p.media.stillImage;
+    return runExport(still ? "Copying image..." : "Copying frame image...", requestFor("png"), async (request, operation) => {
       await waitForExport(operation, desktop.copyFrame(request));
-      return "Frame image copied.";
+      return still ? "Image copied." : "Frame image copied.";
+    });
+  };
+
+  const saveImage = async (options: ImageExportOptions) => {
+    const p = latest.current;
+    if (closing.current || !p.media?.stillImage || p.busy || exports.current) return;
+    return runExport("Saving image...", requestFor("png"), async (request, operation) => {
+      const saved = await waitForExport(operation, desktop.saveImage(request.mediaId, options, operation.operationId));
+      return saved ? `Saved: ${saved}` : null;
     });
   };
 
@@ -165,5 +175,5 @@ export function useReviewIO(
       if (serial === importSerial.current) p.setBusy(null);
     }
   };
-  return { exportPending: exports.current, getPendingExport: () => exports.current, cancelExport, beforeClose, cancelClose, exportMedia, saveScreenshot: () => captureScreenshot(true), exportReview, importReview, copyFrame };
+  return { exportPending: exports.current, getPendingExport: () => exports.current, cancelExport, beforeClose, cancelClose, exportMedia, saveImage, saveScreenshot: () => captureScreenshot(true), exportReview, importReview, copyFrame };
 }

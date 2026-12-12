@@ -65,6 +65,20 @@ console.log('PASS popup leave grace cancels on re-entry, eventual leave closes a
 await page.locator('.primary-slot .preview').click({button:'right'});await page.getByRole('menu',{name:'Video actions',exact:true}).waitFor();assert.ok(await page.getByRole('menuitemcheckbox',{name:'Flip horizontally',exact:true}).isVisible());await page.keyboard.press('Escape');
 await page.getByRole('tab',{name:'A.mp4',exact:true}).click({button:'right'});await page.getByRole('menu',{name:'tab actions',exact:true}).waitFor();assert.ok(await page.getByRole('menuitem',{name:'Close other tabs',exact:true}).isEnabled());await page.keyboard.press('Escape');
 await page.locator('.io-range-slider').click({button:'right'});await page.getByRole('menu',{name:'io actions',exact:true}).waitFor();assert.ok(await page.getByRole('menuitem',{name:'Reset to whole video',exact:true}).isDisabled());await page.keyboard.press('Escape');
+await page.locator('.timeline-strip').click({button:'right',position:{x:250,y:8}});
+await page.getByRole('menuitem',{name:'Timeline auto-scroll',exact:true}).click();
+assert.equal(await page.getByRole('menuitemcheckbox',{name:'Move by range width',exact:true}).getAttribute('aria-checked'),'true');
+await page.getByRole('menuitemcheckbox',{name:'Follow',exact:true}).click();
+await page.waitForFunction(()=>window.prefs.timelineAutoScroll==='follow');
+settings=await openSettings();
+await settings.getByRole('button',{name:'Controls',exact:true}).click();
+const autoScroll=settings.getByLabel('Timeline auto-scroll',{exact:true});
+await settings.waitForFunction(()=>document.querySelector('select[aria-label="Timeline auto-scroll"]').value==='follow');
+await autoScroll.selectOption('page');
+await closeSettings(settings);
+await page.waitForFunction(()=>window.prefs.timelineAutoScroll==='page');
+console.log('PASS timeline context menu and Settings share the persisted auto-scroll mode');
+
 await page.locator('.timeline-strip').click({button:'right',position:{x:250,y:8}});await page.getByRole('menuitem',{name:'Add marker here',exact:true}).click();await page.locator('[data-marker-id]').first().waitFor();await page.locator('[data-marker-id]').first().click({button:'right'});await page.getByRole('menu',{name:'marker actions',exact:true}).waitFor();assert.ok(await page.getByRole('menuitem',{name:'Edit marker…',exact:true}).isEnabled());await page.keyboard.press('Escape');
 await page.locator('.timeline-strip').click({button:'right',position:{x:350,y:8}});await page.getByRole('menuitem',{name:'Add annotation here',exact:true}).click();const annotation=page.getByRole('textbox',{name:'Annotation text',exact:true});await annotation.fill('Copy this note');await annotation.press('Control+A');await annotation.press('Control+C');assert.equal(await page.evaluate(()=>window.calls.copies||0),0);await page.mouse.move(10,10);await delay(350);assert.ok(await annotation.isVisible());await annotation.press('Escape');
 const time=page.getByRole('textbox',{name:'Go to time',exact:true});assert.equal(await time.evaluate(element=>element.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))),true);await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.press('Escape');await page.locator('.primary-slot .preview').click();await page.keyboard.press('Control+C');await page.waitForFunction(()=>window.calls.copies===1);

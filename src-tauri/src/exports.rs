@@ -116,7 +116,7 @@ pub(crate) fn ensure_not_source(destination: &Path, source: &Path) -> Result<(),
         .canonicalize()
         .unwrap_or_else(|_| source.to_path_buf());
     if display_path(&destination).eq_ignore_ascii_case(&display_path(&source)) {
-        Err("The original video cannot be overwritten. Choose another save location.".into())
+        Err("The original file cannot be overwritten. Choose another save location.".into())
     } else {
         Ok(())
     }
@@ -288,6 +288,11 @@ fn frame_image_cancellable(
     cancellation::check(cancellation)?;
     request.kind = ExportKind::Png;
     let (_, source, media) = selected_source(state, &request,cancellation)?;
+    if media.still_image {
+        let image = crate::image_files::rgba(&source, None)?;
+        let (width, height) = image.dimensions();
+        return Ok(tauri::image::Image::new_owned(image.into_raw(), width, height));
+    }
     let plan = validate_export(&request, &media)?;
     fs::create_dir_all(state.cache_directory()).map_err(|error| error.to_string())?;
     let destination = state
@@ -594,6 +599,7 @@ mod tests {
             converted: false,
             has_audio: true,
             can_probe: true,
+            still_image: false,
             sequence: None,
         }
     }

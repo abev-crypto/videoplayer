@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::{
     ffi::{c_void, OsString},
     fs,
-    io::Write,
+    io::{BufRead, BufReader, Seek, Write},
     os::windows::ffi::OsStringExt,
     path::PathBuf,
     sync::{
@@ -33,13 +33,15 @@ use windows::{
                 IInitializeWithFile, IInitializeWithFile_Impl, IInitializeWithStream,
                 IInitializeWithStream_Impl,
             },
-            WTSAT_RGB, WTS_ALPHATYPE,
+            WTSAT_ARGB, WTSAT_RGB, WTS_ALPHATYPE,
         },
     },
 };
 
 pub const CLSID: GUID = GUID::from_u128(0x67a06c3e_2ac9_4e59_9f06_1f1c76b28001);
 pub const CLSID_TEXT: &str = "{67A06C3E-2AC9-4E59-9F06-1F1C76B28001}";
+pub const IMAGE_CLSID: GUID = GUID::from_u128(0x276228e2_4c63_477c_abc8_63be70cfcc1a);
+pub const IMAGE_CLSID_TEXT: &str = "{276228E2-4C63-477C-ABC8-63BE70CFCC1A}";
 static OBJECTS: AtomicIsize = AtomicIsize::new(0);
 static LOCKS: AtomicIsize = AtomicIsize::new(0);
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -201,15 +203,41 @@ impl Input {
     Agile = false
 )]
 struct Provider {
+    image: bool,
     input: Mutex<Option<PreparedInput>>,
 }
 impl Provider {
-    fn new() -> Self {
+    fn new(image: bool) -> Self {
         OBJECTS.fetch_add(1, Ordering::Relaxed);
         Self {
+            image,
             input: Mutex::new(None),
         }
     }
+}
+
+fn image_pixels(
+    mut reader: impl BufRead + Seek,
+    format: Option<videotape_image_codecs::Format>,
+    size: u32,
+) -> Result<bitmap::Pixels> {
+    let format = match format {
+        Some(format) => format,
+        None => videotape_image_codecs::detect(&mut reader)
+            .map_err(|reason| error(reason.to_string()))?
+            .ok_or_else(|| error("This stream is not a supported image."))?,
+    };
+    let image = videotape_image_codecs::thumbnail(reader, format, size).map_err(error)?;
+    let (width, height) = image.dimensions();
+    let mut bgra = image.into_raw();
+    for pixel in bgra.chunks_exact_mut(4) {
+        let alpha = u16::from(pixel[3]);
+        pixel.swap(0, 2);
+        for channel in &mut pixel[..3] {
+            *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+        }
+    }
+    Ok(bitmap::Pixels { width, height, bgra })
 }
 impl Drop for Provider {
     fn drop(&mut self) {
@@ -276,6 +304,26 @@ impl IThumbnailProvider_Impl for Provider_Impl {
             .lock()
             .map_err(|_| error("Provider state is unavailable."))?;
         let input = input.as_mut().ok_or_else(|| error("The provider has not been initialized."))?;
+        if self.image {
+            let pixels = match &input.source {
+                Input::File(path) => {
+                    let reader = BufReader::new(fs::File::open(path).map_err(|reason| error(reason.to_string()))?);
+                    image_pixels(reader, videotape_image_codecs::format(path), size)?
+                }
+                Input::Stream(stream) => {
+                    let mut reader = BufReader::new(stream_input::StreamReader(stream));
+                    reader.rewind().map_err(|reason| error(reason.to_string()))?;
+                    image_pixels(reader, None, size)?
+                }
+            };
+            let has_alpha = pixels.bgra.chunks_exact(4).any(|pixel| pixel[3] != 255);
+            let result = bitmap::create(&pixels)?;
+            unsafe {
+                *bitmap = result;
+                if has_alpha { *alpha = WTSAT_ARGB; }
+            }
+            return Ok(());
+        }
         let revision=input.source.revision()?;
         let mut transient=None;
         if input.resolved.as_ref().is_none_or(|(saved,_)|*saved!=revision) {
@@ -299,11 +347,11 @@ impl IThumbnailProvider_Impl for Provider_Impl {
 }
 
 #[implement(IClassFactory, Agile = false)]
-struct Factory;
+struct Factory { image: bool }
 impl Factory {
-    fn new() -> Self {
+    fn new(image: bool) -> Self {
         OBJECTS.fetch_add(1, Ordering::Relaxed);
-        Self
+        Self { image }
     }
 }
 impl Drop for Factory {
@@ -327,7 +375,7 @@ impl IClassFactory_Impl for Factory_Impl {
         unsafe {
             *output = std::ptr::null_mut();
         }
-        let provider: IThumbnailProvider = Provider::new().into();
+        let provider: IThumbnailProvider = Provider::new(self.image).into();
         unsafe { provider.query(iid, output).ok() }
     }
     fn LockServer(&self, lock: BOOL) -> Result<()> {
@@ -348,10 +396,11 @@ pub unsafe extern "system" fn DllGetClassObject(
     unsafe {
         *output = std::ptr::null_mut();
     }
-    if unsafe { *class } != CLSID {
+    let class = unsafe { *class };
+    if class != CLSID && class != IMAGE_CLSID {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    let factory: IClassFactory = Factory::new().into();
+    let factory: IClassFactory = Factory::new(class == IMAGE_CLSID).into();
     unsafe { factory.query(iid, output) }
 }
 

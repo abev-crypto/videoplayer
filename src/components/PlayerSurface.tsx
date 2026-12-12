@@ -8,17 +8,25 @@ import { useViewport } from "../hooks/useViewport";
 import { Icon } from "./Icon";
 import { Annotations } from "./Annotations";
 import { VideoGrid } from "./VideoGrid";
+import { VideoCheckOverlay } from "./VideoCheckOverlay";
+import { defaultUiPreferences } from "../domain/chromePreferences";
 import {VideoGuides} from './VideoGuides';
 import type {SourceGuide} from '../domain/guides';
 import { SequencePicture } from "./SequencePicture";
 import type { Player } from "../hooks/usePlayer";
+import type { FolderNavigation } from "../hooks/useFolderNavigation";
 import { useDragTransaction } from "../hooks/useDragTransaction";
 import { useVideoSurfaceGestures } from "../hooks/useVideoSurfaceGestures";
 import { LetterboxBackdrop } from "./LetterboxBackdrop";
 import {mediaDisplayAspectRatio} from '../domain/mediaGeometry';
+import { useBrowseGestures } from "../hooks/useBrowseGestures";
 
 interface Props {
   player: Player;
+  folder?: FolderNavigation;
+  focused?: boolean;
+  onFocusChange?(value: boolean): void;
+  motion?: boolean;
   zoom: number;
   setZoom: (value: number) => void;
   focus?: Point;
@@ -33,6 +41,8 @@ interface Props {
   gridDivisions: number;
   gridColor?: string;
   gridLineWidth?: number;
+  videoCheckDimming?: number;
+  videoCheckBorderColor?: string;
   guides?:SourceGuide[];guidesVisible?:boolean;onGuidesChange?(guides:SourceGuide[]):void;
   flipX?: boolean;
   nativePicture?: boolean;
@@ -44,6 +54,7 @@ interface Props {
 }
 export function PlayerSurface({
   player: p,
+  folder, focused = false, onFocusChange, motion = true,
   zoom,
   setZoom,
   focus,
@@ -58,6 +69,8 @@ export function PlayerSurface({
   gridDivisions,
   gridColor,
   gridLineWidth,
+  videoCheckDimming = defaultUiPreferences.videoCheckDimming,
+  videoCheckBorderColor = defaultUiPreferences.videoCheckBorderColor,
   guides=[],guidesVisible=true,onGuidesChange,
   flipX = false,
   nativePicture = p.nativeActive,
@@ -72,7 +85,9 @@ export function PlayerSurface({
     ratio: number;
   } | null>(null);
   const plane = p.mediaPlaneRef;
+  const stillImage = Boolean(p.media?.stillImage);
   const cropStart = useRef<Point | null>(null);
+  const browse = useBrowseGestures(p, folder, containerRef, zoom, motion, !selecting && !annotationEditing);
   const ratio =
     p.media?.sequence && p.sequenceFrame ? p.sequenceFrame.width / p.sequenceFrame.height : intrinsic && intrinsic.source === p.playbackUrl
       ? intrinsic.ratio
@@ -81,12 +96,14 @@ export function PlayerSurface({
     containerRef, mediaId: p.media?.id, ratio, zoom, setZoom,
     focus, setFocus,
     flipX,
+    filterWheel: browse.wheel,
     wheelEnabled: Boolean(p.media) && !selecting && !annotationEditing,
   });
   const { fit, paintPan:pan, paintZoom } = viewport;
   const cropDrag = useDragTransaction<NormalizedCrop | null>({ value: crop, scopeKey: p.media?.id, enabled: selecting, onCommit: setCrop });
-  const gestures=useVideoSurfaceGestures({scopeKey:p.media?.id,enabled:Boolean(p.media)&&!selecting&&!annotationEditing,playing:p.playing,
-    onTogglePlay:p.togglePlay,onSetPlaying:playing=>{if(playing)void p.play().catch(p.report);else p.pause();},onFit:()=>{setFocus?.({x:.5,y:.5});setZoom(1);}});
+  const gestures=useVideoSurfaceGestures({scopeKey:p.media?.id,enabled:Boolean(p.media)&&!selecting&&!annotationEditing,playing:stillImage ? focused : p.playing,
+    onTogglePlay:stillImage ? () => onFocusChange?.(!focused) : p.togglePlay,
+    onSetPlaying:playing=>{if(stillImage)onFocusChange?.(playing);else if(playing)void p.play().catch(p.report);else p.pause();},onFit:()=>{setFocus?.({x:.5,y:.5});setZoom(1);}});
   const visibleCrop = cropDrag.dragging ? cropDrag.preview : crop;
   useEffect(() => {
     cropStart.current = null;
@@ -96,7 +113,7 @@ export function PlayerSurface({
       ref={containerRef}
       tabIndex={0}
       role="group"
-      aria-label="Video viewer"
+      aria-label={stillImage ? "Image viewer" : "Video viewer"}
       className={`preview ${selecting ? "is-selecting" : zoom > 1 && !annotationEditing ? "is-panning" : ""}`}
       {...gestures}
       onKeyDown={event => {
@@ -112,9 +129,11 @@ export function PlayerSurface({
         onContextMenu({ x: event.clientX, y: event.clientY });
       }}
       onPointerDown={(event) => {
-        if (!p.media || event.button !== 0 || annotationEditing || (!selecting && zoom === 1)) return;
+        if (!p.media || event.button !== 0 || annotationEditing) return;
         if (event.target instanceof Element && event.target.closest("button,input,textarea,select,dialog")) return;
         const point = { x: event.clientX, y: event.clientY };
+        if (!selecting && browse.down(event)) return;
+        if (!selecting && zoom === 1) return;
         if (selecting) {
           if (!cropDrag.begin(event)) return;
           cropStart.current = point;
@@ -122,6 +141,7 @@ export function PlayerSurface({
         } else { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); viewport.startPan(point); }
       }}
       onPointerMove={(event) => {
+        if (browse.move(event)) return;
         if (selecting && cropStart.current && plane.current)
           {const next = cropFromDrag(
               cropStart.current,
@@ -131,20 +151,23 @@ export function PlayerSurface({
         else viewport.movePan({ x: event.clientX, y: event.clientY });
       }}
       onPointerUp={(event) => {
+        browse.up(event);
         cropStart.current = null;
         cropDrag.finish(event);
         viewport.endPan();
       }}
       onPointerCancel={() => {
+        browse.cancel();
         cropStart.current = null;
         cropDrag.cancel(); viewport.cancelPan();
       }}
       onLostPointerCapture={() => {
+        browse.cancel();
         cropStart.current = null;
         cropDrag.cancel(); viewport.cancelPan();
       }}
     >
-      {p.media&&<LetterboxBackdrop enabled={effectsEnabled&&!nativePicture} video={p.videoRef} frame={p.sequenceFrame}
+      {p.media&&!stillImage&&<LetterboxBackdrop enabled={effectsEnabled&&!nativePicture} video={p.videoRef} frame={p.sequenceFrame}
         sourceKey={p.playbackUrl} view={viewport.size} image={{x:(viewport.size.width-fit.width*paintZoom)/2+pan.x,y:(viewport.size.height-fit.height*paintZoom)/2+pan.y,width:fit.width*paintZoom,height:fit.height*paintZoom}} flipX={flipX}/>}
       {p.media ? (
         <div
@@ -153,10 +176,18 @@ export function PlayerSurface({
           style={{
             width: fit.width,
             height: fit.height,
-            transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${paintZoom})`,
+            transform: `translate(-50%, -50%) translateX(var(--browse-x, 0px)) scale(var(--browse-scale, 1)) translate(${pan.x}px, ${pan.y}px) scale(${paintZoom})`,
           }}
         >
-          {p.media.sequence ? <SequencePicture frame={p.sequenceFrame} style={{transform:flipX?"scaleX(-1)":undefined}}/>
+          {p.media.stillImage ? (
+            p.imageBackend === "native"
+              ? <div className="native-video-picture still-image" data-native-slot="primary" role="img" aria-label={p.media.name}/>
+              : p.imageBackend === "browser" && !p.playbackError && <img key={p.media.id} className="still-image"
+                  src={p.media.srcUrl} alt={p.media.name} draggable={false}
+                  style={{ transform: flipX ? "scaleX(-1)" : undefined }}
+                  onLoad={() => p.presentImage(p.media!.id)}
+                  onError={() => p.presentImage(p.media!.id, "The image could not be displayed.")}/>
+          ) : p.media.sequence ? <SequencePicture frame={p.sequenceFrame} style={{transform:flipX?"scaleX(-1)":undefined}}/>
           : p.nativeActive ? <div
             className="native-video-picture" data-native-slot="primary" role="img" aria-label={p.media.name}/>
           : <video
@@ -177,15 +208,17 @@ export function PlayerSurface({
             }}
           />}
           <VideoGrid divisions={gridDivisions} color={gridColor} lineWidth={gridLineWidth} />
+          {p.checkRegion && <VideoCheckOverlay region={p.checkRegion} flipX={flipX} zoom={paintZoom}
+            dimming={videoCheckDimming} borderColor={videoCheckBorderColor}/>}
           {onGuidesChange&&<VideoGuides guides={guides} enabled={guidesVisible&&!selecting&&!annotationEditing} scopeKey={p.media.id} zoom={paintZoom} flipX={flipX} onChange={onGuidesChange}/>}
-          <Annotations
+          {!stillImage && <Annotations
             player={p}
             enabled={annotationsEnabled}
             editing={annotationEditing}
             editRequest={editRequest}
             targetLabel={annotationTargetLabel}
             flipX={flipX}
-          />
+          />}
           {visibleCrop && (
             <div
               className="crop-region"
@@ -209,8 +242,8 @@ export function PlayerSurface({
         </div>
       ) : (
         <div className="empty-actions">
-          <CommandButton label="Open video" variant="icon"
-            aria-label="Open video"
+          <CommandButton label="Open video or image" variant="icon"
+            aria-label="Open video or image"
             onClick={open}
           >
             <Icon name="folder" size={34} />
@@ -223,15 +256,30 @@ export function PlayerSurface({
           </CommandButton>
         </div>
       )}
+      {p.media && folder && !selecting && !annotationEditing && (folder.previous || folder.next) &&
+        ([-1, 1] as const).map(direction => {
+          const previous = direction === -1;
+          const file = previous ? folder.previous : folder.next;
+          const label = previous ? "Previous" : "Next";
+          return <CommandButton key={direction} variant="icon" data-source-change
+            className={`view-arrow ${previous ? "is-previous" : "is-next"}`}
+            label={file ? `${label} · ${file.name}` : label}
+            aria-label={`View ${label.toLowerCase()} file`}
+            disabled={!file || Boolean(p.busy)}
+            onClick={() => folder.openAdjacent(direction).catch(p.report)}>
+            <Icon name="chevron" size={26}/>
+          </CommandButton>;
+        })}
       {(p.playbackError || (p.nativeActive && p.nativeState?.error)) && !p.busy && (
         <div className="playback-error">
-          <CommandButton label={p.nativeActive || p.playbackCancelled ? "Retry original playback" : "Open compatible playback"}
+          {stillImage ? <CommandButton label="Retry image" onClick={p.retryImage}><Icon name="reset"/>Retry image</CommandButton>
+          : <CommandButton label={p.nativeActive || p.playbackCancelled ? "Retry original playback" : "Open compatible playback"}
             aria-label={p.nativeActive || p.playbackCancelled ? "Retry original playback" : "Open compatible playback"}
             onClick={() => void p.convert()}
           >
             <Icon name="reset" />
             {p.nativeActive || p.playbackCancelled ? "Retry playback" : "Compatible playback"}
-          </CommandButton>
+          </CommandButton>}
         </div>
       )}
       {p.busy && (

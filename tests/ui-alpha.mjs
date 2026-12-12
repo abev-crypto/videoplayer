@@ -5,6 +5,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { confirmNativeSequence } from "./native-ui-helpers.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = join(root, "output", "playwright");
@@ -24,7 +25,7 @@ for (const source of ["A", "B"]) {
   mkdirSync(join(folder, source), { recursive: true });
   [[255, 0, 0, 255], [0, 255, 0, 0], [0, 0, 255, 0]].forEach((color, index) => writeFileSync(join(folder, source, `alpha${source}.${index + 1}.png`), png(color)));
 }
-const image = source => join(folder, source, `alpha${source}.1.png`);
+const image = source => join(folder, source);
 const endpoint = "http://127.0.0.1:9230";
 const selector = ".primary-slot .sequence-picture";
 const errors = [];
@@ -35,6 +36,7 @@ async function at(index) {
 }
 async function drop(path) {
   await page.evaluate(path => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [path], position: { x: 100, y: 100 } } }), path);
+  await confirmNativeSequence(page);
 }
 async function menu(label) {
   const popup = page.locator(".export-menu");
@@ -56,6 +58,7 @@ try {
   }
   browser = await chromium.connectOverCDP(endpoint); page = browser.contexts()[0].pages()[0]; page.setDefaultTimeout(30_000);
   page.on("pageerror", error => errors.push(error.message));
+  await confirmNativeSequence(page);
   await at(0);
   if (await page.locator(".app.is-immersive").count()) {
     await page.mouse.move(200, (await page.evaluate(() => innerHeight)) - 2);

@@ -70,7 +70,11 @@ async function menu(label) {
   await popup.getByRole("button", { name: label, exact: true }).click();
 }
 async function drop(path) {
-  await page.evaluate(path => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [path], position: { x: 100, y: 100 } } }), path);
+  await page.locator(".new-tab-target").evaluate((target, path) => {
+    const { x, y, width, height } = target.getBoundingClientRect();
+    const position = { x: (x + width / 2) * devicePixelRatio, y: (y + height / 2) * devicePixelRatio };
+    return window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [path], position } });
+  }, path);
   await page.waitForFunction(name => [...document.querySelectorAll("[role=tab]")].some(tab => tab.textContent === name && tab.getAttribute("aria-selected") === "true"), basename(path));
   await page.waitForFunction(selector => document.querySelector(selector)?.readyState >= 2, main);
 }
@@ -241,16 +245,21 @@ try {
   console.log("PASS whole/range loop click-to-paint latency and no unnecessary seeks inside range");
 
   await drop(join(folder, "Clip1.mp4"));
+  const tabCount = await page.getByRole("tab").count();
   await page.waitForFunction(() => !document.querySelector(".busy-indicator"));
   await wait(100);
   async function fileKey(key, name) {
     await page.getByRole("group", { name: "Video viewer", exact: true }).focus(); await page.keyboard.press(key);
     await page.waitForFunction(name => [...document.querySelectorAll("[role=tab]")].some(tab => tab.textContent === name && tab.getAttribute("aria-selected") === "true"), name);
     await page.waitForFunction(selector => document.querySelector(selector)?.readyState >= 2, main);
+    assert.equal(await page.getByRole("tab").count(), tabCount);
     await wait(100);
   }
   await fileKey("PageDown", "Clip2.mp4"); await fileKey("PageDown", "Clip10.mp4");
   await fileKey("PageDown", "Clip10.mp4"); await fileKey("PageUp", "Clip2.mp4");
+  await drop(join(folder, "Clip10.mp4"));
+  await drop(join(folder, "Clip1.mp4"));
+  await page.getByRole("tab", { name: "Clip2.mp4", exact: true }).click();
   await jump(3);
   await page.getByRole("tab", { name: "Clip1.mp4", exact: true }).click({ button: "middle" }); await timeIs(3);
   await page.getByRole("tab", { name: "Clip1.mp4", exact: true }).waitFor({ state: "detached" });
@@ -264,10 +273,8 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll("[role=tab]")].some(tab => tab.textContent === "Clip2.mp4" && tab.getAttribute("aria-selected") === "true") && !document.querySelector(".primary-slot video").paused);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await menu("Continue to next video"); await speed.selectOption("1");
-  await page.evaluate(() => {
-    document.querySelector('[aria-label="Close Clip2.mp4"]').click();
-    document.querySelector('[aria-label="Close Clip1.mp4"]').click();
-  });
+  assert.equal(await page.getByRole("tab", { name: "Clip1.mp4", exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Close Clip2.mp4", exact: true }).click();
   await page.getByRole("tab", { name: "Clip2.mp4", exact: true }).waitFor({ state: "detached" });
   await page.getByRole("tab", { name: "Clip1.mp4", exact: true }).waitFor({ state: "detached" });
   await page.waitForFunction(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent === "Clip10.mp4"

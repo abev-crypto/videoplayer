@@ -48,6 +48,7 @@ struct Settings {
 pub struct UiPreferences {
     pub controls_style: String,
     pub fullscreen_controls_style: String,
+    pub allow_motion: bool,
     pub chrome_animation: String,
     pub smooth_zoom: bool,
     pub video_info_enabled: bool,
@@ -60,11 +61,14 @@ pub struct UiPreferences {
     pub visual_effects: bool,
     pub window_opacity: f64,
     pub hud_idle_opacity: f64,
+    pub video_check_dimming: f64,
+    pub video_check_border_color: String,
     pub open_position: String,
     pub short_video_seconds: u32,
     pub loop_short_videos: bool,
     pub time_display: String,
     pub snap_step: String,
+    pub timeline_auto_scroll: String,
     pub hud_positions: BTreeMap<String, FloatingPosition>,
     pub shortcut_bindings:BTreeMap<String,Option<String>>,
 }
@@ -77,11 +81,13 @@ pub struct UiPreferencesSnapshot {
 #[serde(rename_all="camelCase", deny_unknown_fields)]
 pub struct UiPreferencesPatch {
     controls_style: Option<String>, floating_position: Option<FloatingPosition>, accent: Option<String>,
-    fullscreen_controls_style: Option<String>, chrome_animation: Option<String>, smooth_zoom: Option<bool>,
+    fullscreen_controls_style: Option<String>, allow_motion: Option<bool>, chrome_animation: Option<String>, smooth_zoom: Option<bool>,
     video_info_enabled: Option<bool>, video_info_fields: Option<Vec<String>>,
     bars_visibility: Option<String>, simple_bars_visibility:Option<String>, fullscreen_bars_visibility: Option<String>, visual_effects: Option<bool>,
     open_position: Option<String>, short_video_seconds: Option<u32>, loop_short_videos: Option<bool>,
     window_opacity: Option<f64>, hud_idle_opacity: Option<f64>, time_display: Option<String>, snap_step: Option<String>,
+    video_check_dimming: Option<f64>, video_check_border_color: Option<String>,
+    timeline_auto_scroll: Option<String>,
     hud_positions: Option<BTreeMap<String,FloatingPosition>>, hud_updates: Option<BTreeMap<String,FloatingPosition>>,
     shortcut_bindings:Option<BTreeMap<String,Option<String>>>,shortcut_updates:Option<BTreeMap<String,Option<String>>>,
 }
@@ -89,10 +95,11 @@ impl UiPreferencesPatch {
     fn apply(self, target: &mut UiPreferences) {
         macro_rules! field { ($name:ident) => { if let Some(value)=self.$name { target.$name=value; } }; }
         field!(controls_style); field!(floating_position); field!(accent); field!(bars_visibility); field!(simple_bars_visibility);
-        field!(fullscreen_controls_style); field!(chrome_animation); field!(smooth_zoom); field!(video_info_enabled); field!(video_info_fields);
+        field!(fullscreen_controls_style); field!(allow_motion); field!(chrome_animation); field!(smooth_zoom); field!(video_info_enabled); field!(video_info_fields);
         field!(fullscreen_bars_visibility); field!(visual_effects); field!(window_opacity); field!(hud_idle_opacity);
+        field!(video_check_dimming); field!(video_check_border_color);
         field!(open_position); field!(short_video_seconds); field!(loop_short_videos);
-        field!(time_display); field!(snap_step); field!(hud_positions);field!(shortcut_bindings);
+        field!(time_display); field!(snap_step); field!(timeline_auto_scroll); field!(hud_positions);field!(shortcut_bindings);
         if let Some(updates)=self.hud_updates { target.hud_positions.extend(updates); }
         if let Some(updates)=self.shortcut_updates { target.shortcut_bindings.extend(updates); }
     }
@@ -117,7 +124,7 @@ impl Default for UiPreferences {
     fn default() -> Self {
         Self {
             controls_style: "classic".into(),
-            fullscreen_controls_style: "classic".into(), chrome_animation: "slide".into(), smooth_zoom: false,
+            fullscreen_controls_style: "classic".into(), allow_motion: false, chrome_animation: "slide".into(), smooth_zoom: false,
             video_info_enabled: false, video_info_fields: vec!["name".into(),"created".into(),"fps".into()],
             floating_position: FloatingPosition { x: 0.5, y: 1.0 },
             accent: "#bddeb0".into(),
@@ -127,14 +134,21 @@ impl Default for UiPreferences {
             visual_effects: true,
             window_opacity: 1.,
             hud_idle_opacity: 0.6,
+            video_check_dimming: 0.25,
+            video_check_border_color: "#e3a4b4".into(),
             open_position: "resume".into(), short_video_seconds: 30, loop_short_videos: false,
             time_display: "timecode".into(),
             snap_step: "frame".into(),
+            timeline_auto_scroll: "page".into(),
             hud_positions: BTreeMap::new(),
             shortcut_bindings:BTreeMap::new(),
         }
     }
 }
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 impl UiPreferences {
     fn validate(&self) -> Result<(), String> {
         if !crate::shortcut_bindings::validate(&self.shortcut_bindings){return Err("Shortcut conflict: a key is already assigned, reserved, or invalid.".into());}
@@ -147,9 +161,9 @@ impl UiPreferences {
             || !self.floating_position.y.is_finite()
             || !(0.0..=1.0).contains(&self.floating_position.x)
             || !(0.0..=1.0).contains(&self.floating_position.y)
-            || self.accent.len() != 7
-            || !self.accent.starts_with('#')
-            || !self.accent[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            || !is_hex_color(&self.accent)
+            || !(0.0..=1.0).contains(&self.video_check_dimming)
+            || !is_hex_color(&self.video_check_border_color)
             || !["always", "hover"].contains(&self.bars_visibility.as_str())
             || !["always", "hover"].contains(&self.simple_bars_visibility.as_str())
             || !["always", "hover"].contains(&self.fullscreen_bars_visibility.as_str())
@@ -159,6 +173,7 @@ impl UiPreferences {
             || !(1..=3600).contains(&self.short_video_seconds)
             || !["timecode", "frames"].contains(&self.time_display.as_str())
             || !["frame", "second", "tenth", "off"].contains(&self.snap_step.as_str())
+            || !["page", "follow"].contains(&self.timeline_auto_scroll.as_str())
             || self.hud_positions.len() > 20
             || self.hud_positions.iter().any(|(id, point)| ![
                 "controls", "comparison", "adjustments", "annotations", "notes", "viewport", "crop", "grid",
@@ -576,8 +591,12 @@ mod tests {
         let legacy = serde_json::json!({"controlsStyle":"floating","floatingPosition":{"x":0.2,"y":0.4},"accent":"#8ebbed"});
         let mut prefs: UiPreferences = serde_json::from_value(legacy).unwrap();
         assert_eq!(prefs.bars_visibility,"always"); assert!(prefs.visual_effects);
+        assert!(!prefs.allow_motion);
         assert_eq!(prefs.simple_bars_visibility,"hover"); assert_eq!(prefs.fullscreen_bars_visibility,"hover"); assert_eq!(prefs.window_opacity,1.);
         assert_eq!(prefs.time_display,"timecode"); assert_eq!(prefs.snap_step,"frame"); assert_eq!(prefs.hud_idle_opacity,0.6);
+        assert_eq!(prefs.timeline_auto_scroll, "page");
+        assert_eq!(prefs.video_check_dimming, 0.25);
+        assert_eq!(prefs.video_check_border_color, "#e3a4b4");
         prefs.hud_positions.insert("comparison".into(),FloatingPosition{x:0.2,y:1.0});
         for id in ["comparison-controls-tertiary","comparison-controls-quaternary"]{prefs.hud_positions.insert(id.into(),FloatingPosition{x:0.4,y:0.6});}
         assert!(prefs.validate().is_ok());
@@ -596,14 +615,14 @@ mod tests {
         let first = thread::spawn(move || {
             first_barrier.wait();
             first_state.patch_ui_preferences(serde_json::from_value(serde_json::json!({
-                "accent":"#8ebbed", "hudUpdates":{"notes":{"x":0.2,"y":0.3}},"shortcutUpdates":{"play":"P"}
+                "accent":"#8ebbed", "allowMotion":true, "timelineAutoScroll":"follow", "videoCheckBorderColor":"#5dcdef", "hudUpdates":{"notes":{"x":0.2,"y":0.3}},"shortcutUpdates":{"play":"P"}
             })).unwrap()).unwrap()
         });
         let second_state = state.clone();
         let second = thread::spawn(move || {
             barrier.wait();
             second_state.patch_ui_preferences(serde_json::from_value(serde_json::json!({
-                "windowOpacity":0.65,"hudIdleOpacity":0.25, "fullscreenBarsVisibility":"always", "hudUpdates":{"comparison-controls":{"x":0.6,"y":0.7},"comparison-details":{"x":0.2,"y":0.1}},"shortcutUpdates":{"reverse":"Alt+R"}
+                "windowOpacity":0.65,"hudIdleOpacity":0.25, "videoCheckDimming":0.55, "fullscreenBarsVisibility":"always", "hudUpdates":{"comparison-controls":{"x":0.6,"y":0.7},"comparison-details":{"x":0.2,"y":0.1}},"shortcutUpdates":{"reverse":"Alt+R"}
             })).unwrap()).unwrap()
         });
         let first = first.join().unwrap();
@@ -612,8 +631,12 @@ mod tests {
         let latest = state.ui_snapshot().unwrap();
         assert_eq!(latest.revision, 2);
         assert_eq!(latest.preferences.accent, "#8ebbed");
+        assert!(latest.preferences.allow_motion);
+        assert_eq!(latest.preferences.timeline_auto_scroll, "follow");
         assert_eq!(latest.preferences.window_opacity, 0.65);
         assert_eq!(latest.preferences.hud_idle_opacity,0.25);
+        assert_eq!(latest.preferences.video_check_dimming, 0.55);
+        assert_eq!(latest.preferences.video_check_border_color, "#5dcdef");
         assert_eq!(latest.preferences.fullscreen_bars_visibility, "always");
         assert_eq!(latest.preferences.shortcut_bindings["play"].as_deref(),Some("P"));
         assert_eq!(latest.preferences.shortcut_bindings["reverse"].as_deref(),Some("Alt+R"));
@@ -630,6 +653,8 @@ mod tests {
         let before = state.ui_snapshot().unwrap();
         assert!(state.patch_ui_preferences(serde_json::from_value(serde_json::json!({"windowOpacity":0.1,"accent":"#e3a4b4"})).unwrap()).is_err());
         for value in [-0.1,0.0,0.14,1.01] { assert!(state.patch_ui_preferences(serde_json::from_value(serde_json::json!({"hudIdleOpacity":value})).unwrap()).is_err()); }
+        for value in [-0.01, 1.01] { assert!(state.patch_ui_preferences(serde_json::from_value(serde_json::json!({"videoCheckDimming":value})).unwrap()).is_err()); }
+        assert!(state.patch_ui_preferences(serde_json::from_value(serde_json::json!({"videoCheckBorderColor":"#00XXFF","videoCheckDimming":0.5})).unwrap()).is_err());
         assert_eq!(state.ui_snapshot().unwrap().revision, before.revision);
         assert_eq!(state.ui_preferences().unwrap(), before.preferences);
         assert!(serde_json::from_value::<UiPreferencesPatch>(serde_json::json!({"unknownSetting":true})).is_err());

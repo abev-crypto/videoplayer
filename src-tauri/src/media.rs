@@ -123,6 +123,19 @@ struct Metadata {
     frame_rate: Option<f64>,
 }
 
+fn file_fingerprint(source: &Path, file: &fs::Metadata) -> String {
+    let stamp = file
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|time| time.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "{:x}",
+        Sha256::digest(format!("{}\0{}\0{}", source.display(), file.len(), stamp).as_bytes())
+    )
+}
+
 impl AppState {
     pub fn new(directory: PathBuf) -> Self {
         Self {
@@ -272,23 +285,12 @@ impl AppState {
         cancellation: Option<&crate::cancellation::Cancellation>,
     ) -> Result<MediaSession, String> {
         crate::cancellation::check(cancellation)?;
-        if crate::image_sequences::supported(filename) {
-            let inspection = self
-                .image_sequences
-                .inspect_cancellable(filename, cancellation)?
-                .ok_or("Choose a PNG or JPEG image.")?;
-            let group = inspection
-                .suggested_group_id
-                .as_deref()
-                .ok_or("The selected image sequence was not found.")?;
-            let result = self.open_sequence(app, &inspection.id, group, None)?;
-            return self.accept_loaded(result, cancellation);
-        }
         let session = self.register_source_cancellable(filename, cancellation)?;
         let session = self.accept_loaded(session, cancellation)?;
-        app.asset_protocol_scope()
-            .allow_file(&session.media.path)
-            .map_err(|error| error.to_string())?;
+        if let Err(error) = app.asset_protocol_scope().allow_file(&session.media.path) {
+            let _ = self.release_media(&session.media.id);
+            return Err(error.to_string());
+        }
         Ok(session)
     }
 
@@ -307,23 +309,25 @@ impl AppState {
         crate::cancellation::check(cancellation)?;
         let source = filename
             .canonicalize()
-            .map_err(|error| format!("Could not open the video.\n{error}"))?;
+            .map_err(|error| format!("Could not open the file.\n{error}"))?;
         let file = fs::metadata(&source).map_err(|error| error.to_string())?;
         if !file.is_file() {
-            return Err("Choose a video file.".into());
+            return Err("Choose a video or image file.".into());
         }
-        let stamp = file
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|time| time.as_nanos())
-            .unwrap_or(0);
-        let mut fingerprint = format!(
-            "{:x}",
-            Sha256::digest(format!("{}\0{}\0{}", source.display(), file.len(), stamp).as_bytes())
-        );
+        let mut fingerprint = file_fingerprint(&source, &file);
         crate::cancellation::check(cancellation)?;
-        let metadata = self.probe_cancellable(&source, cancellation)?;
+        let still_image = remote.is_none() && crate::image_files::supported(filename);
+        let metadata = if still_image {
+            let (width, height) = crate::image_files::dimensions(&source)?;
+            Metadata {
+                width, height, duration: 0., fps: 0., start_time: 0.,
+                codec: filename.extension().unwrap_or_default().to_string_lossy().to_ascii_uppercase(),
+                display_aspect_ratio: None, recorded_at: None, frame_rate: None,
+                has_audio: false, can_probe: false,
+            }
+        } else {
+            self.probe_cancellable(&source, cancellation)?
+        };
         crate::cancellation::check(cancellation)?;
         if let Some((_,record))=remote {fingerprint=record.fingerprint.clone();}
         let mut media = MediaInfo {
@@ -351,6 +355,7 @@ impl AppState {
             converted: false,
             has_audio: metadata.has_audio,
             can_probe: metadata.can_probe,
+            still_image,
             sequence: None,
         };
         if let Some((origin,record))=remote {media.path=origin.into();media.name=record.name.clone();media.file_details=None;}
@@ -374,7 +379,7 @@ impl AppState {
             let identity=source.identity;
             let media=MediaInfo{id:unique_id(),name:plan.name.clone(),path:identity.clone(),playback_path:identity.clone(),size:0,
                 duration:metadata.duration,width:metadata.width,height:metadata.height,display_aspect_ratio:metadata.display_aspect_ratio,
-                file_details:None,fps:metadata.fps,codec:metadata.codec,src_url:String::new(),converted:false,has_audio,can_probe:true,sequence:None};
+                file_details:None,fps:metadata.fps,codec:metadata.codec,src_url:String::new(),converted:false,has_audio,can_probe:true,still_image:false,sequence:None};
             crate::cancellation::check(cancel)?;
             let lease=self.remote_sources.streams.start(self.clone(),url.into(),plan)?;
             let session=self.store_session_remote(PathBuf::from(identity),media,fingerprint,metadata.start_time,None,Some(lease))?;
@@ -440,7 +445,9 @@ impl AppState {
             .zip(review_fps)
             .map(|(sequence, fps)| sequence.files().len() as f64 / fps)
             .unwrap_or(media.duration);
-        let position = if sequence.is_some() {
+        let position = if media.still_image {
+            Some(0.)
+        } else if sequence.is_some() {
             Some(self.positions.get(&fingerprint, review_duration)?)
         } else {
             None
@@ -460,7 +467,7 @@ impl AppState {
             conversion: Mutex::new(()),
             frames: Mutex::new(Vec::new()),
         });
-        let review = reviews::load(&self.review_path(&session), review_duration);
+        let review = if media.still_image { Review::default() } else { reviews::load(&self.review_path(&session), review_duration) };
         self.sessions
             .lock()
             .map_err(|_| "Could not save the video state.")?
@@ -501,6 +508,7 @@ impl AppState {
             converted: false,
             has_audio: false,
             can_probe: false,
+            still_image: false,
             sequence: Some(info),
         };
         self.store_session(
@@ -791,7 +799,11 @@ impl AppState {
                 .sequence_frame(app, id, sequence.index_at(time)?)
                 .map(|frame| frame.path);
         }
-        let path = self.thumbnail_file_cancellable(id, time, cancellation)?;
+        let path = if session.source_info.still_image {
+            self.still_thumbnail_file(&session.source, &session.fingerprint, cancellation)?
+        } else {
+            self.thumbnail_file_cancellable(id, time, cancellation)?
+        };
         crate::cancellation::check(cancellation)?;
         app.asset_protocol_scope()
             .allow_file(&path)
@@ -799,6 +811,51 @@ impl AppState {
         Ok(display_path(&path))
     }
 
+
+    pub(crate) fn sibling_thumbnail(
+        &self, app: &AppHandle, id: &str, name: &str, token: &crate::cancellation::Cancellation,
+    ) -> Result<String, String> {
+        token.check()?;
+        let session = self.session(id)?;
+        if session.sequence.is_some() || session.remote.is_some() ||
+            Path::new(name).file_name().and_then(|n| n.to_str()) != Some(name) ||
+            name.contains([':', '/', '\\', '\0']) {
+            return Err("Invalid folder preview.".into());
+        }
+        let parent = session.source.parent().ok_or("Media folder unavailable.")?;
+        let path = parent.join(name);
+        let file = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        if !file.is_file() || path.canonicalize().map_err(|e| e.to_string())?.parent() != Some(parent) {
+            return Err("Invalid preview source.".into());
+        }
+        let fingerprint = file_fingerprint(&path, &file);
+        let preview = if crate::image_files::supported(&path) {
+            self.still_thumbnail_file(&path, &fingerprint, Some(token))?
+        } else if crate::video_files::supported(&path) {
+            self.video_preview_file(&fingerprint, 0., || Ok(path), Some(token))?
+        } else {
+            return Err("Unsupported preview format.".into());
+        };
+        token.check()?;
+        app.asset_protocol_scope().allow_file(&preview).map_err(|e| e.to_string())?;
+        Ok(display_path(&preview))
+    }
+
+    fn still_thumbnail_file(
+        &self, source: &Path, fingerprint: &str, cancellation: Option<&crate::cancellation::Cancellation>,
+    ) -> Result<PathBuf, String> {
+        let destination = self.cache_directory().join(format!("thumb-{fingerprint}.png"));
+        if !destination.is_file() {
+            let _generation = crate::cancellation::lock(&self.thumbnail_generation, cancellation)?;
+            if !destination.is_file() {
+                let bytes = crate::image_files::thumbnail(source)?;
+                crate::cancellation::check(cancellation)?;
+                reviews::atomic_write(&destination, &bytes)?;
+                self.prune_thumbnail_cache(&destination);
+            }
+        }
+        Ok(destination)
+    }
     #[cfg(test)]
     fn thumbnail_file(&self, id: &str, time: f64) -> Result<PathBuf, String> {
         self.thumbnail_file_cancellable(id, time, None)
@@ -831,15 +888,22 @@ impl AppState {
             time
         };
         let target = (time.min(end) * fps + 0.000001).floor() / fps;
+        self.video_preview_file(&session.fingerprint, target, || session.original(cancellation), cancellation)
+    }
+
+    fn video_preview_file(
+        &self, fingerprint: &str, target: f64, source: impl FnOnce() -> Result<PathBuf, String>,
+        cancellation: Option<&crate::cancellation::Cancellation>,
+    ) -> Result<PathBuf, String> {
         fs::create_dir_all(self.cache_directory()).map_err(|error| error.to_string())?;
         let destination = self.cache_directory().join(format!(
             "thumb-{}-{}.jpg",
-            session.fingerprint,
+            fingerprint,
             (target * 1_000_000.0).round() as u64
         ));
         // A cached position never waits for a different hover decoder.
         if fs::metadata(&destination).is_ok_and(|file| file.len() > 0) { return Ok(destination); }
-        let source=session.original(cancellation)?;
+        let source = source()?;
         let _generation = crate::cancellation::lock(&self.thumbnail_generation, cancellation)?;
         if !fs::metadata(&destination).is_ok_and(|file| file.len() > 0) {
             let temporary = self
@@ -905,7 +969,7 @@ impl AppState {
             .filter_map(|entry| {
                 let name = entry.file_name();
                 let name = name.to_string_lossy();
-                if !name.starts_with("thumb-") || !name.ends_with(".jpg") {
+                if !name.starts_with("thumb-") || !(name.ends_with(".jpg") || name.ends_with(".png")) {
                     return None;
                 }
                 let metadata = entry.metadata().ok()?;

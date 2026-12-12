@@ -17,12 +17,13 @@ interface Options {
   zoom: number;
   setZoom: (value: number) => void;
   wheelEnabled: boolean;
+  filterWheel?: (event: WheelEvent) => boolean;
   focus?: Point;
   setFocus?: (value: Point) => void;
   flipX?: boolean;
 }
 
-export function useViewport({ containerRef, mediaId, ratio, zoom, setZoom, wheelEnabled, focus, setFocus, flipX = false }: Options) {
+export function useViewport({ containerRef, mediaId, ratio, zoom, setZoom, wheelEnabled, filterWheel, focus, setFocus, flipX = false }: Options) {
   const interactionSettings=useInteractionSettings()??defaultInteractionPreferences;
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [localPan, setPan] = useState<Point>({ x: 0, y: 0 });
@@ -98,7 +99,7 @@ export function useViewport({ containerRef, mediaId, ratio, zoom, setZoom, wheel
       };
       if (nextFocus) setFocus!(nextFocus);
       setZoom(next);
-  },{shouldHandle:()=>wheelEnabled});
+  },{shouldHandle:event=>wheelEnabled && (filterWheel?.(event) ?? true)});
 
   return {
     size,

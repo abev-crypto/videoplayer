@@ -26,6 +26,7 @@ export interface Annotation {
 export interface UiPreferences {
   controlsStyle: "classic" | "floating";
   fullscreenControlsStyle: "classic" | "floating";
+  allowMotion: boolean;
   chromeAnimation: "none" | "slide" | "fade";
   smoothZoom: boolean;
   videoInfoEnabled: boolean;
@@ -38,11 +39,14 @@ export interface UiPreferences {
   visualEffects: boolean;
   windowOpacity: number;
   hudIdleOpacity: number;
+  videoCheckDimming: number;
+  videoCheckBorderColor: string;
   openPosition: 'resume' | 'start' | 'byLength';
   shortVideoSeconds: number;
   loopShortVideos: boolean;
   timeDisplay: "timecode" | "frames";
   snapStep: "frame" | "second" | "tenth" | "off";
+  timelineAutoScroll: import("../domain/timeline").TimelineAutoScroll;
   hudPositions: Record<string, { x: number; y: number }>;
   shortcutBindings: import('../domain/shortcuts').ShortcutBindings;
 }
@@ -51,7 +55,7 @@ export type VideoInfoField = "name" | "created" | "recorded" | "fps" | "resoluti
 export type UiPreferencesPatch = Partial<UiPreferences> & { hudUpdates?: Record<string, { x: number; y: number }>; shortcutUpdates?:import('../domain/shortcuts').ShortcutBindings };
 export interface UiPreferencesSnapshot { revision: number; preferences: UiPreferences }
 
-export interface RecentFile { path: string; name: string; openedAt: number }
+export interface RecentFile { path: string; name: string; openedAt: number; sequence?: boolean }
 
 export interface SourceView { zoom: number; focus: { x: number; y: number }; flipX: boolean; guides?:import('../domain/guides').SourceGuide[]; guidesVisible?:boolean }
 export interface SourceViewSnapshot { key: string; view: SourceView }
@@ -98,6 +102,7 @@ export interface MediaInfo {
   /** Original height retained by the player across compatible preview replacements. */
   qualitySourceHeight?: number;
   sequence?: SequenceInfo;
+  stillImage?: boolean;
 }
 export interface SequenceInfo {
   frameCount: number;
@@ -129,7 +134,7 @@ export interface ReversePlayback {
   width: number;
   height: number;
 }
-export interface SiblingVideo { path: string; name: string }
+export interface SiblingVideo { path: string; name: string; image?: boolean; size?: number; modified?: number }
 export interface ShellIntegrationReport {
   fileTypes: string[];
   thumbnailHandlers: string[];
@@ -138,6 +143,21 @@ export interface ShellIntegrationReport {
 export interface ConversionProgress {
   mediaId: string;
   progress: number;
+}
+
+export interface VideoCheckRegion { x: number; y: number; width: number; height: number }
+export type VideoCheckFinding = { frame: number; time: number; seekTime: number } & (
+  | { kind: "longInterval"; interval: number; typicalInterval: number }
+  | { kind: "repeatedFrame"; repeats: number }
+  | { kind: "partialDropout"; region: VideoCheckRegion; endTime: number }
+);
+export interface VideoCheckReport { framesScanned: number; findings: VideoCheckFinding[]; omitted: number }
+
+export interface ImageExportOptions {
+  width: number;
+  height: number;
+  format: "png" | "jpeg" | "webp" | "bmp" | "tga";
+  quality: number;
 }
 
 export interface ExportRequest {
@@ -161,9 +181,9 @@ export interface DesktopAPI {
   patchUiPreferences(patch: UiPreferencesPatch): Promise<UiPreferencesSnapshot>;
   recoverUiPreferences():Promise<UiPreferencesSnapshot>;
   onUiPreferences(callback: (snapshot: UiPreferencesSnapshot) => void): Promise<() => void>;
-  openMedia(operationId?: string): Promise<MediaSession | null>;
+  openMedia(operationId?: string, sequenceImages?: boolean): Promise<MediaSession | null>;
   openPath(path: string, operationId?: string, useBrowserSession?: boolean): Promise<MediaSession>;
-  inspectSequence(path?: string, operationId?: string): Promise<SequenceInspection | null>;
+  inspectSequence(path?: string, operationId?: string, folderOnly?: boolean): Promise<SequenceInspection | null>;
   inspectSequenceFolder(operationId?: string): Promise<SequenceInspection | null>;
   openSequence(inspectionId: string, groupId: string, fps?: number, operationId?: string): Promise<MediaSession>;
   sequenceFrame(id: string, index: number): Promise<SequenceFrame>;
@@ -175,11 +195,14 @@ export interface DesktopAPI {
   cancelOperation(operationId: string): Promise<void>;
   releaseMedia(id: string): Promise<void>;
   retainMedia(id: string): Promise<MediaInfo>;
+  siblingThumbnail(id: string, name: string, operationId: string): Promise<string>;
+  pickSlideImages(): Promise<string[]>;
   listSiblingVideos(id: string): Promise<SiblingVideo[]>;
   revealMedia(id:string):Promise<void>;
   setQuality(id: string, height: number, operationId?: string): Promise<MediaInfo>;
   thumbnail(id: string, time: number, operationId?: string): Promise<string>;
   waveform(id: string): Promise<WaveformData>;
+  checkVideo(id: string, operationId: string): Promise<VideoCheckReport>;
   getPosition(id: string): Promise<number>;
   savePosition(id: string, time: number): Promise<void>;
   getSourceView(id: string): Promise<SourceViewSnapshot>;
@@ -190,10 +213,13 @@ export interface DesktopAPI {
   screenshotContext(request: ExportRequest, includeFrame: boolean): Promise<ScreenshotContext>;
   saveScreenshot(request: ExportRequest, name: ScreenshotName, direct: boolean): Promise<string | null>;
   copyFrame(request: ExportRequest): Promise<void>;
+  dragImage(id: string): Promise<void>;
+  saveImage(id: string, options: ImageExportOptions, operationId: string): Promise<string | null>;
   getAlwaysOnTop(): Promise<boolean>;
   setAlwaysOnTop(enabled: boolean): Promise<boolean>;
   takePendingFiles(): Promise<string[]>;
   registerFileTypes(): Promise<ShellIntegrationReport>;
+  setImageThumbnailProvider(enabled: boolean, formats?: string): Promise<void>;
   openDefaultApps(): Promise<void>;
   stepFrame(id: string, time: number, direction: -1 | 1): Promise<number>;
   stepFrames(id:string,time:number,count:number,start:number,end:number,operationId?:string):Promise<number>;

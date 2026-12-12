@@ -2,11 +2,25 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+fn extensions() -> impl Iterator<Item = &'static str> {
+    crate::video_files::SUPPORTED_EXTENSIONS.iter().copied().chain(crate::image_files::extensions())
+}
+
 fn selected_extensions(csv:&str)->Result<Vec<String>,String>{
     if csv.len()>512{return Err("The file type selection is too long.".into());}
     let values:Vec<_>=csv.split(',').map(str::trim).filter(|s|!s.is_empty()).map(|s|s.to_ascii_lowercase()).collect();
-    if values.iter().any(|v|!crate::video_files::SUPPORTED_EXTENSIONS.contains(&v.as_str())){return Err("The file type selection contains an unsupported extension.".into());}
-    Ok(crate::video_files::SUPPORTED_EXTENSIONS.iter().filter(|v|values.iter().any(|s|s==**v)).map(|v|v.to_string()).collect())
+    if values.iter().any(|value| !extensions().any(|extension| extension == value)){return Err("The file type selection contains an unsupported extension.".into());}
+    Ok(extensions().filter(|extension| values.iter().any(|value| value == extension)).map(str::to_owned).collect())
+}
+
+fn image_thumbnail_formats(csv: Option<&str>) -> Result<Vec<&'static str>, String> {
+    let formats = videotape_image_codecs::EXTENSIONS;
+    let Some(csv) = csv else { return Ok(formats.to_vec()); };
+    let selected = selected_extensions(csv)?;
+    if selected.is_empty() || selected.iter().any(|value| !formats.contains(&value.as_str())) {
+        return Err("Choose a supported fast image thumbnail format.".into());
+    }
+    Ok(formats.iter().copied().filter(|ext| selected.iter().any(|value| value == ext)).collect())
 }
 
 #[derive(Deserialize)]
@@ -114,6 +128,19 @@ pub fn handle_cli() -> Option<i32> {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let register = arguments.iter().any(|arg| arg == "--register-shell");
     let unregister = arguments.iter().any(|arg| arg == "--unregister-shell");
+    let images_on = arguments.iter().any(|arg| arg == "--register-image-thumbnails");
+    let images_off = arguments.iter().any(|arg| arg == "--unregister-image-thumbnails");
+    if images_on || images_off {
+        let formats = arguments.iter().filter_map(|arg| arg.to_str()).find_map(|arg| arg.strip_prefix("--image-types="));
+        let result = image_thumbnail_formats(formats).and_then(|formats| {
+            if images_off { platform::restore_image_thumbnails(None, &formats) }
+            else { installed_paths().and_then(|(exe, dll)| platform::register_image_thumbnails(&exe, &dll, &formats)) }
+        });
+        return Some(match result {
+            Ok(()) => 0,
+            Err(error) => { eprintln!("Videotape image thumbnails: {error}"); 1 }
+        });
+    }
     let machine_register = arguments
         .iter()
         .any(|arg| arg == "--register-machine-shell");
@@ -127,6 +154,7 @@ pub fn handle_cli() -> Option<i32> {
         std::env::current_exe()
             .map_err(|error| error.to_string())
             .and_then(|executable| {
+                platform::restore_image_thumbnails(Some(&executable), videotape_image_codecs::EXTENSIONS)?;
                 (if machine_unregister {
                     platform::unregister_machine(&executable)
                 } else {
@@ -186,6 +214,19 @@ pub async fn unregister_file_types() -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn set_image_thumbnail_provider(enabled: bool, formats: Option<String>) -> Result<(), String> {
+    let formats = image_thumbnail_formats(formats.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if enabled {
+            let (executable, dll) = installed_paths()?;
+            platform::register_image_thumbnails(&executable, &dll, &formats)
+        } else {
+            platform::restore_image_thumbnails(None, &formats)
+        }
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub fn shell_integration_status() -> Result<ShellIntegrationStatus, String> {
     platform::status()
 }
@@ -214,6 +255,8 @@ mod platform {
     pub fn unregister_machine(_: &Path) -> Result<(), String> {
         unsupported()
     }
+    pub fn register_image_thumbnails(_: &Path, _: &Path, _: &[&str]) -> Result<(), String> { unsupported() }
+    pub fn restore_image_thumbnails(_: Option<&Path>, _: &[&str]) -> Result<(), String> { unsupported() }
     pub fn register_machine_selected(_: &Path,_:&Path,_:&[String])->Result<ShellIntegrationStatus,String>{unsupported()}
     pub fn status() -> Result<ShellIntegrationStatus, String> {
         unsupported()
@@ -233,10 +276,11 @@ mod platform {
     const STATE: &str = r"Software\FRAME\ShellIntegration";
     const CAPABILITIES: &str = r"Software\FRAME\Capabilities";
     const CLSID: &str = "{67A06C3E-2AC9-4E59-9F06-1F1C76B28001}";
+    const IMAGE_CLSID: &str = "{276228E2-4C63-477C-ABC8-63BE70CFCC1A}";
+    const IMAGE_STATE: &str = r"Software\FRAME\ImageThumbnailIntegration";
     const THUMBNAIL: &str = "{E357FCCD-A995-4576-B01F-234630154E96}";
     const WINDOWS_VIDEO_THUMBNAIL: &str = "{9DBD2C50-62AD-11D0-B806-00C04FD706EC}";
     const PREVIOUS_THUMBNAILS: &str = "PreviousThumbnailHandlers";
-    const EXTENSIONS: &[&str] = crate::video_files::SUPPORTED_EXTENSIONS;
     const PORTABLE_PROGID_PREFIX: &str = "FRAME.Video.";
     const INSTALLED_PROGID_PREFIX: &str = "FRAME.Installed.Video.";
 
@@ -323,6 +367,94 @@ mod platform {
         unsafe {
             SHChangeNotify(0x08000000, 0, std::ptr::null(), std::ptr::null());
         }
+    }
+
+    fn image_handler(extension: &str) -> String {
+        format!(r"Software\Classes\.{extension}\shellex\{THUMBNAIL}")
+    }
+
+    fn use_image_handler(root: &RegKey, extension: &str) -> Result<(), String> {
+        let handler = image_handler(extension);
+        if read_string(root, &handler, "").is_some_and(|value| value.eq_ignore_ascii_case(IMAGE_CLSID)) {
+            return Ok(());
+        }
+        // Save the raw scoped value. A missing user value can inherit a
+        // machine-level provider, so restoring it means removing the override.
+        let prior = root.open_subkey(&handler).ok().and_then(|key| key.get_raw_value("").ok());
+        let (backup, _) = root.create_subkey(format!(r"{IMAGE_STATE}\Previous\{extension}"))
+            .map_err(|error| error.to_string())?;
+        if let Some(value) = prior {
+            backup.set_raw_value("Provider", &value).map_err(|error| error.to_string())?;
+        } else if backup.get_raw_value("Provider").is_ok() {
+            backup.delete_value("Provider").map_err(|error| error.to_string())?;
+        }
+        write_string(root, &handler, "", IMAGE_CLSID)
+    }
+
+    fn restore_image_handler(root: &RegKey, extension: &str) -> Result<(), String> {
+        let handler = image_handler(extension);
+        if read_string(root, &handler, "").is_none_or(|value| !value.eq_ignore_ascii_case(IMAGE_CLSID)) {
+            return Ok(());
+        }
+        let key = root.open_subkey_with_flags(&handler, KEY_SET_VALUE).map_err(|error| error.to_string())?;
+        let prior = root.open_subkey(format!(r"{IMAGE_STATE}\Previous\{extension}"))
+            .ok().and_then(|backup| backup.get_raw_value("Provider").ok());
+        if let Some(value) = prior { key.set_raw_value("", &value) } else { key.delete_value("") }
+            .map_err(|error| error.to_string())?;
+        drop(key);
+        remove_empty(root, &handler);
+        remove_empty(root, &format!(r"Software\Classes\.{extension}\shellex"));
+        remove_empty(root, &format!(r"Software\Classes\.{extension}"));
+        Ok(())
+    }
+
+    pub fn register_image_thumbnails(executable: &Path, dll: &Path, formats: &[&str]) -> Result<(), String> {
+        if !dll.is_file() {
+            return Err("The fast image thumbnail provider is missing. Install a build with its Explorer component.".into());
+        }
+        let root = RegKey::predef(HKEY_CURRENT_USER);
+        let class = format!(r"Software\Classes\CLSID\{IMAGE_CLSID}");
+        ensure_owned(&root, IMAGE_STATE, false)?;
+        ensure_owned(&root, &class, false)?;
+        write_string(&root, IMAGE_STATE, "FRAME.Owner", OWNER)?;
+        write_string(&root, IMAGE_STATE, "Executable", &text(executable))?;
+        write_string(&root, &class, "FRAME.Owner", OWNER)?;
+        write_string(&root, &class, "", "Videotape Image Thumbnail Provider")?;
+        let server = format!(r"{class}\InprocServer32");
+        write_string(&root, &server, "", &text(dll))?;
+        write_string(&root, &server, "ThreadingModel", "Apartment")?;
+        for extension in formats {
+            use_image_handler(&root, extension)?;
+        }
+        notify();
+        Ok(())
+    }
+
+    pub fn restore_image_thumbnails(executable: Option<&Path>, formats: &[&str]) -> Result<(), String> {
+        let root = RegKey::predef(HKEY_CURRENT_USER);
+        if read_string(&root, IMAGE_STATE, "FRAME.Owner").as_deref() != Some(OWNER) {
+            return Ok(());
+        }
+        if let Some(executable) = executable {
+            if read_string(&root, IMAGE_STATE, "Executable")
+                .is_none_or(|saved| !saved.eq_ignore_ascii_case(&text(executable))) {
+                return Ok(());
+            }
+        }
+        for extension in formats {
+            restore_image_handler(&root, extension)?;
+            let previous = format!(r"{IMAGE_STATE}\Previous\{extension}");
+            if root.open_subkey(&previous).is_ok() {
+                root.delete_subkey_all(previous).map_err(|error| error.to_string())?;
+            }
+        }
+        if !videotape_image_codecs::EXTENSIONS.iter().any(|extension|
+            read_string(&root, &image_handler(extension), "").is_some_and(|value| value.eq_ignore_ascii_case(IMAGE_CLSID))) {
+            remove_owned_tree(&root, &format!(r"Software\Classes\CLSID\{IMAGE_CLSID}"));
+            root.delete_subkey_all(IMAGE_STATE).map_err(|error| error.to_string())?;
+        }
+        notify();
+        Ok(())
     }
 
     fn existing_provider(extension: &str) -> Option<String> {
@@ -452,7 +584,7 @@ mod platform {
         });
         let legacy = read_string(&user, STATE, "Owner").as_deref() == Some(OWNER);
         let retained=read_string(&user,STATE,"FileTypeSelection").and_then(|csv|super::selected_extensions(&csv).ok());
-        let selected=selected.map(|v|v.to_vec()).or(retained).unwrap_or_else(||EXTENSIONS.iter().map(|e|e.to_string()).collect());
+        let selected=selected.map(|v|v.to_vec()).or(retained).unwrap_or_else(||super::extensions().map(str::to_owned).collect());
         let application_name = executable
             .file_name()
             .ok_or("The application executable has no filename.")?
@@ -469,7 +601,7 @@ mod platform {
                 legacy && (path == STATE || path == CAPABILITIES),
             )?;
         }
-        for extension in EXTENSIONS {
+        for extension in super::extensions() {
             ensure_owned(
                 &user,
                 &format!(r"Software\Classes\{}", class_name(extension, machine)),
@@ -511,8 +643,7 @@ mod platform {
             return Err("The packaged FFmpeg runtime is missing.".into());
         }
         // Resolve existing associations before adding any FRAME class or extension entries.
-        let providers: Vec<_> = EXTENSIONS
-            .iter()
+        let providers: Vec<_> = super::extensions()
             .map(|extension| existing_provider(&format!(".{extension}")))
             .collect();
         write_string(&user, STATE, "Executable", &executable_text)?;
@@ -528,7 +659,7 @@ mod platform {
             &user,
             CAPABILITIES,
             "ApplicationDescription",
-            "Local video review with frame stepping, markers, annotations and comparison.",
+            "Local image viewing and video review with frame stepping, markers, annotations and comparison.",
         )?;
         write_string(
             &user,
@@ -578,7 +709,9 @@ mod platform {
         }
         let mut thumbnail_handlers = Vec::new();
         let mut preserved_handlers = Vec::new();
-        for (extension, provider) in EXTENSIONS.iter().zip(providers.iter()) {
+        for (extension, provider) in super::extensions().zip(providers.iter()) {
+            let is_image = crate::image_files::extensions().any(|image| image == extension);
+            let media = if is_image { "image" } else { "video" };
             let suffix = format!(".{extension}");
             let progid = class_name(extension, machine);
             let class = format!(r"Software\Classes\{progid}");
@@ -586,7 +719,7 @@ mod platform {
                 &user,
                 &class,
                 "",
-                &format!("Videotape {} video", extension.to_uppercase()),
+                &format!("Videotape {} {media}", extension.to_uppercase()),
             )?;
             write_string(&user, &class, "FRAME.Owner", OWNER)?;
             write_string(
@@ -603,7 +736,7 @@ mod platform {
             )?;
             sync_file_type_choice(&user,CAPABILITIES,&application,&suffix,&progid,selected.iter().any(|value|value==extension))?;
             let handler = format!(r"Software\Classes\{suffix}\shellex\{THUMBNAIL}");
-            if claim_thumbnail_handler(&user, STATE, extension, &handler, provider.as_deref(), dll_available)? {
+            if !is_image && claim_thumbnail_handler(&user, STATE, extension, &handler, provider.as_deref(), dll_available)? {
                 write_string(&user, &format!(r"{class}\shellex\{THUMBNAIL}"), "", CLSID)?;
                 thumbnail_handlers.push(suffix);
             } else if let Some(provider) = provider {
@@ -732,13 +865,15 @@ mod platform {
                 "The Windows registration is no longer owned by Videotape; it was preserved.".into(),
             );
         }
-        for extension in EXTENSIONS {
+        for extension in super::extensions() {
             let suffix = format!(".{extension}");
             let progid = class_name(extension, machine);
             let handler = format!(r"Software\Classes\{suffix}\shellex\{THUMBNAIL}");
-            restore_previous_thumbnail(&user, STATE, &handler, &suffix)?;
-            remove_empty(&user, &handler);
-            remove_empty(&user, &format!(r"Software\Classes\{suffix}\shellex"));
+            if !crate::image_files::extensions().any(|image| image == extension) {
+                restore_previous_thumbnail(&user, STATE, &handler, &suffix)?;
+                remove_empty(&user, &handler);
+                remove_empty(&user, &format!(r"Software\Classes\{suffix}\shellex"));
+            }
             let open_with = format!(r"Software\Classes\{suffix}\OpenWithProgids");
             if read_string(&user,&format!(r"Software\Classes\{progid}"),"FRAME.Owner").as_deref()==Some(OWNER) {
                 if let Ok(key) = user.open_subkey_with_flags(&open_with, KEY_READ | KEY_WRITE) {
@@ -804,7 +939,7 @@ mod platform {
             ffmpeg_available: read_string(&user, STATE, "FfmpegPath")
                 .is_some_and(|path| Path::new(&path).is_file())
                 || ffmpeg().is_some(),
-            file_types: if state.is_some() { read_string(&user,STATE,"FileTypeSelection").and_then(|csv|super::selected_extensions(&csv).ok()).unwrap_or_else(||EXTENSIONS.iter().map(|e|e.to_string()).collect()).iter().map(|e|format!(".{e}")).collect() } else {Vec::new()},
+            file_types: if state.is_some() { read_string(&user,STATE,"FileTypeSelection").and_then(|csv|super::selected_extensions(&csv).ok()).unwrap_or_else(||super::extensions().map(str::to_owned).collect()).iter().map(|e|format!(".{e}")).collect() } else {Vec::new()},
             thumbnail_handlers: read_list("ThumbnailExtensions"),
             preserved_handlers: read_list("PreservedExtensions"),
         })
@@ -847,6 +982,7 @@ mod platform {
         #[test]
         fn selected_formats_change_only_our_choices_and_preserve_thumbnails_and_foreign_entries(){
             assert_eq!(super::super::selected_extensions("mov,MP4,mov").unwrap(),vec!["mp4","mov"]);
+            assert_eq!(super::super::selected_extensions("PNG,jpeg,MOV,PNG").unwrap(),vec!["mov","png","jpeg"]);
             assert!(super::super::selected_extensions("mp4,exe").is_err());
             assert!(super::super::selected_extensions("").unwrap().is_empty());
             let user=RegKey::predef(HKEY_CURRENT_USER);let path=format!(r"Software\Videotape-Selection-Test-{}",crate::unique_id());

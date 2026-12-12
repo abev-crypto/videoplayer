@@ -9,7 +9,7 @@
 .app .hud-shell .hud-restore{width:28px;min-width:28px;height:28px;padding:0;cursor:grab;background:transparent}.app .hud-shell .hud-restore:active{cursor:grabbing}
 .hud-shell[data-drag-surface]{cursor:grab;touch-action:none}.hud-shell[data-drag-surface].is-dragging{cursor:grabbing}
 .hud-shell [data-hud-selectable]{user-select:text;cursor:text;touch-action:auto}
-@media(prefers-reduced-motion:reduce){.app .hud-shell{transition:none}}
+@media(prefers-reduced-motion:reduce){.app:not([data-allow-motion]) .hud-shell{transition:none}}
 
 /* One DOM-painted surface follows its controls; no separately sampled backdrop. */
 .app :is(.hud-shell,.viewport-edge-lens,.floating-controls,.comparison-wipe-knob) { background:rgba(25,31,38,.68);backdrop-filter:none;border:1px solid var(--glass-edge); }

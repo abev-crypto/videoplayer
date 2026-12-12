@@ -1,3 +1,5 @@
+import type { PlaybackDirection } from "./playbackDirection.ts";
+
 export interface RulerTick {
   time: number;
   percent: number;
@@ -11,6 +13,11 @@ export interface TimelineRuler {
   ticks: RulerTick[];
 }
 export interface TimelineRange { start: number; end: number }
+export const timelineAutoScrollOptions = [
+  { value: "page", label: "Move by range width" },
+  { value: "follow", label: "Follow" },
+] as const;
+export type TimelineAutoScroll = (typeof timelineAutoScrollOptions)[number]["value"];
 
 export function minimumIOInterval(duration: number, fps = 30): number {
   const total = Number.isFinite(duration) ? Math.max(0, duration) : 0;
@@ -71,6 +78,35 @@ export function zoomTimeline(range: TimelineRange, duration: number | TimelineRa
 }
 export function panTimeline(range: TimelineRange, duration: number | TimelineRange, delta: number): TimelineRange {
   return constrainTimeline({ start: range.start + delta, end: range.end + delta }, typeof duration === "number" ? { start: 0, end: duration } : duration);
+}
+
+export function scrollTimelineToTime(
+  view: TimelineRange,
+  bounds: TimelineRange,
+  time: number,
+  mode: TimelineAutoScroll,
+  playback?: PlaybackDirection,
+): TimelineRange {
+  const span = view.end - view.start;
+  if (!Number.isFinite(time) || time < bounds.start || time > bounds.end ||
+      span <= 0 || (view.start === bounds.start && view.end === bounds.end)) return view;
+
+  if (mode === "follow") {
+    if (!playback && time >= view.start && time <= view.end) return view;
+    return panTimeline(view, bounds, time - (view.start + span / 2));
+  }
+
+  const forward = time > view.end || (time === view.end && playback === "forward");
+  const backward = time < view.start || (time === view.start && playback === "reverse");
+  if (forward && view.end < bounds.end) {
+    const pages = (time - view.end) / span;
+    return panTimeline(view, bounds, span * (playback === "forward" ? Math.floor(pages) + 1 : Math.ceil(pages)));
+  }
+  if (backward && view.start > bounds.start) {
+    const pages = (view.start - time) / span;
+    return panTimeline(view, bounds, -span * (playback === "reverse" ? Math.floor(pages) + 1 : Math.ceil(pages)));
+  }
+  return view;
 }
 
 const STEPS = [

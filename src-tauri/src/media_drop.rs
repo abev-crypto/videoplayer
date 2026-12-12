@@ -10,7 +10,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use windows::{
-    core::{implement, w, BOOL},
+    core::{implement, w, BOOL, HSTRING},
     Win32::{
         Foundation::{HWND, LPARAM, POINT, POINTL},
         Graphics::Gdi::ScreenToClient,
@@ -26,7 +26,9 @@ use windows::{
             SystemServices::MODIFIERKEYS_FLAGS,
         },
         UI::{
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
             Shell::{
+                BHID_DataObject, IShellItem, SHCreateItemFromParsingName, SHDoDragDrop,
                 DragQueryFileW, IShellItemArray, SHCreateShellItemArrayFromDataObject, HDROP,
                 SIGDN_FILESYSPATH,
             },
@@ -34,6 +36,41 @@ use windows::{
         },
     },
 };
+
+// Shell drags pump a nested message loop on the same STA as our IDropTarget.
+thread_local! { static DRAGGING_IMAGE: Cell<bool> = const { Cell::new(false) }; }
+
+#[tauri::command]
+pub async fn drag_image(window: tauri::WebviewWindow, id: String) -> Result<(), String> {
+    let session = window.state::<std::sync::Arc<crate::media::AppState>>().session(&id)?;
+    if window.label() != "main" || !session.source_info.still_image {
+        return Err("Only an open image can be dragged.".into());
+    }
+    let app = window.app_handle().clone();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let result = (|| -> Result<(), String> {
+            if DRAGGING_IMAGE.get() || unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } >= 0 {
+                return Ok(());
+            }
+            let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+            let path = HSTRING::from(crate::media::display_path(&session.source));
+            unsafe {
+                let item: IShellItem = SHCreateItemFromParsingName(&path, None).map_err(|e| e.to_string())?;
+                let data: IDataObject = item.BindToHandler(None, &BHID_DataObject).map_err(|e| e.to_string())?;
+                DRAGGING_IMAGE.set(true);
+                let result = SHDoDragDrop(Some(HWND(hwnd.0)), &data, None, DROPEFFECT_COPY);
+                DRAGGING_IMAGE.set(false);
+                result.map_err(|e| format!("Could not drag the image file. {e}"))?;
+            }
+            Ok(())
+        })();
+        let _ = sender.send(result);
+    }).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        receiver.recv().map_err(|_| "The image window closed.".to_owned())?
+    }).await.map_err(|e| e.to_string())?
+}
 #[derive(Clone, Serialize)]
 struct Position {
     x: i32,
@@ -181,6 +218,11 @@ impl IDropTarget_Impl for Target_Impl {
         pt: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
+        if DRAGGING_IMAGE.get() {
+            self.paths.borrow_mut().clear();
+            unsafe { *effect = DROPEFFECT_NONE; }
+            return Ok(());
+        }
         *self.paths.borrow_mut() = data
             .as_ref()
             .map(|data| unsafe { data_paths(data) })

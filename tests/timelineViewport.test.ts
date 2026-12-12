@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTimelineRuler, timelineRange, timelineTime, timelinePercent, panTimeline, zoomTimeline, selectedIORange, moveIORange, minimumIOInterval, timelineInterval } from "../src/domain/timeline.ts";
+import { buildTimelineRuler, timelineRange, timelineTime, timelinePercent, panTimeline, zoomTimeline, selectedIORange, moveIORange, minimumIOInterval, timelineInterval, scrollTimelineToTime } from "../src/domain/timeline.ts";
 test("time axis zoom preserves cursor time and all coordinate consumers share one range", () => {
   const view = zoomTimeline(timelineRange(100), 100, 4, .3);
   assert.deepEqual(view, { start: 22.5, end: 47.5 });
@@ -64,4 +64,28 @@ test("time axis pan/zoom clamps at media edges and supports subsecond precision"
   assert.deepEqual(tiny, { start: 0, end: .05 });
   const detailed = buildTimelineRuler(3600, 1000, { start: 60, end: 60.5 });
   assert.ok(detailed.ticks.some(tick => tick.label?.startsWith("1:00.")));
+});
+
+test("timeline paging moves by exact view widths in either direction", () => {
+  const bounds = { start: 5, end: 38 };
+  const view = { start: 15, end: 25 };
+  assert.equal(scrollTimelineToTime(view, bounds, 24.9, "page", "forward"), view);
+  assert.equal(scrollTimelineToTime(view, bounds, 25, "page"), view);
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 25, "page", "forward"), { start: 25, end: 35 });
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 25.4, "page", "forward"), { start: 25, end: 35 });
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 15, "page", "reverse"), { start: 5, end: 15 });
+  assert.deepEqual(scrollTimelineToTime({ start: 5, end: 15 }, bounds, 27, "page"), { start: 25, end: 35 });
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 36, "page", "forward"), { start: 28, end: 38 });
+  assert.equal(scrollTimelineToTime(view, bounds, 39, "page", "forward"), view);
+});
+
+test("timeline follow centers playback and preserves the view for in-range paused seeks", () => {
+  const bounds = { start: 5, end: 38 };
+  const view = { start: 15, end: 25 };
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 23, "follow", "forward"), { start: 18, end: 28 });
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 17, "follow", "reverse"), { start: 12, end: 22 });
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 6, "follow", "reverse"), { start: 5, end: 15 });
+  assert.deepEqual(scrollTimelineToTime(view, bounds, 37, "follow", "forward"), { start: 28, end: 38 });
+  assert.equal(scrollTimelineToTime(view, bounds, 23, "follow"), view);
+  assert.equal(scrollTimelineToTime(bounds, bounds, 20, "follow", "forward"), bounds);
 });

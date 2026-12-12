@@ -12,4 +12,7 @@
 .app.is-overlay.controls-visible[data-chrome-animation="fade"] > .bottom-chrome,
 .app.controls-visible[data-chrome-animation="fade"] .floating-controls{transition:opacity 240ms ease-out}
 .app.is-overlay.external-tabs[data-chrome-animation] > .topbar{transition:none}
-@media(prefers-reduced-motion:reduce){.app[data-chrome-animation] > :is(.topbar,.bottom-chrome),.app[data-chrome-animation] .floating-controls{transition:none!important;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .app[data-chrome-animation]:not([data-allow-motion]) > :is(.topbar,.bottom-chrome),
+  .app[data-chrome-animation]:not([data-allow-motion]) .floating-controls{transition:none!important;transform:none}
+}

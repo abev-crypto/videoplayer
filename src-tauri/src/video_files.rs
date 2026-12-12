@@ -11,33 +11,50 @@ pub const SUPPORTED_EXTENSIONS: &[&str] = &[
 pub struct VideoFile {
     pub path: String,
     pub name: String,
+    pub size: u64,
+    pub modified: u64,
+    pub image: bool,
+}
+
+pub fn supported(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| {
+            SUPPORTED_EXTENSIONS
+                .iter()
+                .any(|value| value.eq_ignore_ascii_case(ext))
+        })
 }
 
 pub fn siblings(source: &Path) -> Result<Vec<VideoFile>, String> {
-    let parent = source.parent().ok_or("The video folder is unavailable.")?;
+    list(source, false)
+}
+
+pub fn list(source: &Path, mixed: bool) -> Result<Vec<VideoFile>, String> {
+    let parent = source.parent().ok_or("The media folder is unavailable.")?;
+    let images = crate::image_files::supported(source);
     let mut videos = Vec::new();
     for entry in fs::read_dir(parent).map_err(|error| error.to_string())? {
-        let entry = entry.map_err(|error| error.to_string())?;
-        if !entry
-            .file_type()
-            .map_err(|error| error.to_string())?
-            .is_file()
-        {
-            continue;
-        }
+        let Ok(entry) = entry else { continue };
         let path = entry.path();
-        if path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                SUPPORTED_EXTENSIONS
-                    .iter()
-                    .any(|supported| supported.eq_ignore_ascii_case(extension))
-            })
-        {
+        let image = crate::image_files::supported(&path);
+        if (mixed || image == images) && (image || supported(&path)) {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if !metadata.is_file() {
+                continue;
+            }
             videos.push(VideoFile {
                 path: display_path(&path),
                 name: entry.file_name().to_string_lossy().to_string(),
+                size: metadata.len(),
+                modified: metadata
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |duration| duration.as_millis() as u64),
+                image,
             });
         }
     }
@@ -65,5 +82,14 @@ mod tests {
         assert!(videos
             .iter()
             .all(|file| Path::new(&file.path).parent() == Some(fixture.directory.as_path())));
+        let images = siblings(&fixture.path("picture.jpg")).unwrap();
+        assert_eq!(images.len(), 1);
+        assert_eq!(images[0].name, "picture.jpg");
+        let mixed = list(&fixture.path("picture.jpg"), true).unwrap();
+        assert_eq!(mixed.len(), 3);
+        assert_eq!(mixed.iter().filter(|file| file.image).count(), 1);
+        assert!(mixed
+            .iter()
+            .all(|file| file.size == 11 && file.modified > 0));
     }
 }

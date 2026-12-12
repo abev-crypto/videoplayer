@@ -4,9 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { chromium } from "playwright";
-import {chooseNativeComparison,revealNativeHeader,setNativeComparisonOffset} from './native-ui-helpers.mjs';
+import {confirmNativeSequence,chooseNativeComparison,nativeInvoke,revealNativeHeader,setNativeComparisonOffset} from './native-ui-helpers.mjs';
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = join(root, "output", "playwright");
@@ -55,11 +55,11 @@ const executable = join(root, "src-tauri", "target", "release", "frame-review-pl
 const endpoint = "http://127.0.0.1:9229";
 const selector = ".primary-slot .sequence-picture";
 const errors = [];
-let child, browser, page;
+let child, browser, page, preferences;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function launch() {
-  child = spawn(executable, [images[0]], { cwd: root, windowsHide: true,
+  child = spawn(executable, [folder], { cwd: root, windowsHide: true,
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-address=127.0.0.1 --remote-debugging-port=9229" } });
   for (let attempt = 0; attempt < 150; attempt++) {
     try { if ((await fetch(`${endpoint}/json/version`)).ok) break; } catch {}
@@ -69,6 +69,13 @@ async function launch() {
   browser = await chromium.connectOverCDP(endpoint);
   page = browser.contexts()[0].pages()[0]; page.setDefaultTimeout(30_000);
   page.on("pageerror", error => errors.push(error.message));
+  await page.waitForFunction(() => Boolean(window.__TAURI_INTERNALS__));
+  preferences = await nativeInvoke(page, "get_ui_preferences");
+  await nativeInvoke(page, "patch_ui_preferences", {patch:{timeDisplay:"timecode",controlsStyle:"classic",barsVisibility:"always",loopShortVideos:false}});
+  await confirmNativeSequence(page);
+  await page.waitForFunction(selector => document.querySelector(selector)?.width > 0, selector);
+  await pause();
+  await jump(0);
   await page.waitForFunction(selector => document.querySelector(selector)?.width > 0, selector);
   await page.evaluate(() => {
     const decode = window.createImageBitmap.bind(window), close = ImageBitmap.prototype.close;
@@ -122,11 +129,14 @@ async function pause() {
   if (await button.count()) await button.click();
 }
 async function drop(path,target='primary') {
+  const selectSequence = /\.(png|jpe?g)$/i.test(path);
+  if (selectSequence) path = dirname(path);
   if(target==='primary')await revealNativeHeader(page);
   const bounds=await page.locator(target==='comparison'?'.primary-slot .preview':'.add-tab').boundingBox(),ratio=await page.evaluate(()=>devicePixelRatio||1);
   await page.evaluate(({path,position}) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
     event: "tauri://drag-drop", payload: { paths: [path], position },
   }), {path,position:{x:(bounds.x+bounds.width/2)*ratio,y:(bounds.y+bounds.height/2)*ratio}});
+  if (selectSequence) await confirmNativeSequence(page);
   if(target==='comparison')await page.locator('.comparison[aria-busy="false"]').waitFor();
 }
 async function chooseComparison(text) {
@@ -350,6 +360,8 @@ try {
   assert.ok(bitmapStats.maximumDecodedBytes <= 128 * 1024 * 1024, "Combined primary/comparison decoded caches stay bounded.");
   console.log("PASS actual browser bitmap close/cache lifetime counters", bitmapStats);
   await page.screenshot({ path: join(output, "sequence-final.png") });
+  await nativeInvoke(page, "set_ui_preferences", {preferences});
+  preferences = null;
   await page.getByRole("button", { name: "Close", exact: true }).click();
   for (let attempt = 0; attempt < 100 && child.exitCode === null; attempt++) await wait(100);
   assert.notEqual(child.exitCode, null);
@@ -357,6 +369,7 @@ try {
   if (page && !page.isClosed()) await page.screenshot({ path: join(output, "sequence-failure.png") }).catch(() => {});
   throw error;
 } finally {
+  if (preferences && page && !page.isClosed()) await nativeInvoke(page, "set_ui_preferences", {preferences}).catch(() => {});
   if (browser) await browser.close().catch(() => {});
   if (child?.exitCode === null) child.kill();
 }

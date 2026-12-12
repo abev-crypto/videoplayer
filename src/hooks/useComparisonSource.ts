@@ -84,7 +84,7 @@ export function useComparisonSource(pause: () => void, requestSequence?: Compari
   // opaque handle; closing the original tab cannot revoke comparison access.
   const choose = useCallback((media: MediaInfo) => load(() => desktop.retainMedia(media.id)), [load]);
 
-  const open = useCallback(() => load(async operation => (await desktop.openMedia(operation.operationId))?.media ?? null), [load]);
+  const open = useCallback(() => load(async operation => (await desktop.openMedia(operation.operationId, true))?.media ?? null), [load]);
   const openPath = useCallback((path: string,useBrowserSession=false) => {setFailedUrl(null);return load(async operation => {
     const inspection = await operation.wait(desktop.inspectSequence(path, operation.operationId));
     if (!inspection) {try{return (await desktop.openPath(path, operation.operationId,useBrowserSession)).media;}catch(reason){operation.check();if(/^https?:\/\//i.test(path))setFailedUrl(path);throw reason;}}

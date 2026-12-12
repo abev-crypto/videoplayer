@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { Player } from "../hooks/usePlayer";
 import { clamp } from "../domain/time";
 import {clampPlaybackTime} from '../domain/playbackRange';
 import { sortedMarkers } from "../domain/review";
+import { checkMarkerLabel, videoCheckKinds, type CheckMarker } from "../domain/videoCheck";
 import type { Marker } from "../shared/contracts";
 import { buildTimelineRuler, selectedIORange, timelineInterval, timelinePercent, timelineTime, panTimeline } from "../domain/timeline";
-import type { TimelineRange } from "../domain/timeline";
+import type { TimelineAutoScroll, TimelineRange } from "../domain/timeline";
 import { useThumbnail } from "../hooks/useThumbnail";
 import { useWheelSteps } from "../hooks/useWheelSteps";
 import { AudioWaveform } from "./AudioWaveform";
@@ -37,16 +38,20 @@ export function Timeline({
   player: p,
   skipSeconds = 5,
   snapStep="frame",
+  autoScroll="page",
   secondaryBuffer,
   secondaryOffset=0,
   retainedMediaIds,
+  checkMarkers,
 }: {
   player: Player;
   skipSeconds?: number;
   snapStep?:SnapStep;
+  autoScroll?: TimelineAutoScroll;
   secondaryBuffer?:BufferedInfo|null;
   secondaryOffset?:number;
   retainedMediaIds?:readonly string[];
+  checkMarkers?: readonly CheckMarker[];
 }) {
   const strip = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -64,7 +69,10 @@ export function Timeline({
   const [waveformMedia, setWaveformMedia] = useState<string | undefined>();
   const duration = p.media?.duration || 0;
   const selection = selectedIORange(p.review.loop, duration, p.media?.fps);
-  const view = useTimelineViewport(p.media?.id, duration, p.time, rangePreview ?? selection);
+  const isDragging = useCallback(() => pan.current !== null || drag.current !== null, []);
+  const view = useTimelineViewport(p.media?.id, rangePreview ?? selection, {
+    time: p.time, autoScroll, playback: p.playing ? p.direction : undefined, isDragging,
+  });
   const span = view.range.end - view.range.start;
   const disabled = !p.media || !p.ready;
   const display=useTimeDisplay();
@@ -95,6 +103,15 @@ export function Timeline({
     [duration, width, view.range.start, view.range.end],
   );
   const markers = useMemo(() => sortedMarkers(p.review.markers), [p.review.markers]);
+  const checksByTime = useMemo(() => {
+    const groups = new Map<number, CheckMarker[]>();
+    for (const marker of checkMarkers ?? []) {
+      const group = groups.get(marker.time);
+      if (group) group.push(marker);
+      else groups.set(marker.time, [marker]);
+    }
+    return Array.from(groups);
+  }, [checkMarkers]);
   const thumbnail = useThumbnail(
     p.media?.id,
     preview ? null : (hover?.time ?? null),
@@ -347,6 +364,18 @@ export function Timeline({
             >
             </CommandButton>
           );
+        })}
+        {checksByTime.map(([time, group]) => {
+          if (time < view.range.start || time > view.range.end) return null;
+          const label = `${group.map(checkMarkerLabel).join(" / ")} · ${display.format(time)}`;
+          return <CommandButton key={`check-${time}`} label={label} variant="handle" className="seek-marker video-check-marker"
+            data-video-check-marker={group[0].id} data-time={time} style={{ left: `${percent(time)}%` }}
+            disabled={disabled || !p.canNavigateTo(time)}
+            onPointerEnter={() => { hoverFraction.current = null; setHover(null); }}
+            onPointerDown={event => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); p.jumpCheckMarker(time); }}>
+            {group.map(marker => <span key={marker.id} aria-hidden="true" className={`video-check-pip color-${videoCheckKinds[marker.finding.kind].color}`}/>)}
+          </CommandButton>;
         })}
       </div>
       <div className="seek-annotations">

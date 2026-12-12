@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 import type { ContextMenuItem } from "../components/ContextMenu";
 import type { Point } from "../domain/geometry";
-export type ContextTarget={kind:'video'|'chrome'|'tab'|'timeline'|'io'|'marker'|'annotation';id?:string;time?:number};
+export type ContextTarget={kind:'video'|'chrome'|'tab'|'timeline'|'io'|'marker'|'annotation'|'videoCheck'|'videoCheckMarker';id?:string;time?:number};
 /** Hit testing and popup lifetime only. Existing owner actions provide every command. */
 export function usePartContextMenu(sourceId:string|undefined,itemsFor:(target:ContextTarget)=>ContextMenuItem[]){
   const [menu,setMenu]=useState<{at:Point;target:ContextTarget}|null>(null);
@@ -14,7 +14,10 @@ export function usePartContextMenu(sourceId:string|undefined,itemsFor:(target:Co
     if(element.closest('textarea,[contenteditable="true"],input:not([type="range"]),select,.numeric-value,.numeric-setting,.numeric-slider,.grid-menu,.comparison-composition-toggle,.comparison-layout-toggle'))return;
     let target:ContextTarget|null=null;
     const marker=element.closest<HTMLElement>('[data-marker-id]'),annotation=element.closest<HTMLElement>('[data-annotation-id]'),tab=element.closest<HTMLElement>('[data-tab-id]');
-    if(marker)target={kind:'marker',id:marker.dataset.markerId};
+    const checkMarker=element.closest<HTMLElement>('[data-video-check-marker]');
+    if(element.closest('[data-video-check]'))target={kind:'videoCheck'};
+    else if(checkMarker)target={kind:'videoCheckMarker',id:checkMarker.dataset.videoCheckMarker};
+    else if(marker)target={kind:'marker',id:marker.dataset.markerId};
     else if(annotation)target={kind:'annotation',id:annotation.dataset.annotationId};
     else if(tab)target={kind:'tab',id:tab.dataset.tabId};
     else if(element.closest('.io-range-slider'))target={kind:'io'};

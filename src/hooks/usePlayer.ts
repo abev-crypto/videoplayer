@@ -38,6 +38,8 @@ import {
 } from "../domain/review";
 import { desktop } from "../infrastructure/desktop";
 import { useFrameSteps } from "./useFrameSteps";
+import { useVideoCheck } from "./useVideoCheck";
+import { checkRegionAt } from "../domain/videoCheck";
 import type {
   MediaSession,
   Review,
@@ -62,6 +64,7 @@ export function usePlayer() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const mediaPlaneRef = useRef<HTMLDivElement>(null);
   const [media, setMedia] = useState<MediaInfo | null>(null);
+  const [presentedImage, setPresentedImage] = useState<string | null>(null);
   const nativeActive = nativeAvailable && nativeVideoEligible(media);
   const [review, setReviewState] = useState<Review>(emptyReview);
   const [time, setTime] = useState(0);
@@ -112,6 +115,7 @@ export function usePlayer() {
     (reason: unknown) => { if (!isLoadCancelled(reason)) setError(reason instanceof Error ? reason.message : String(reason)); },
     [],
   );
+  const videoCheck = useVideoCheck(media, setNotice, report);
   const pauseHandler = useRef<() => void>(() => {});
   const decodeHandler = useRef<(media: MediaInfo, code: number) => void>(() => {});
   const stepOutsideHandler = useRef<() => void>(() => {});
@@ -121,7 +125,8 @@ export function usePlayer() {
     if (!scrub.current || current.current.media?.sequence || scrub.current.mediaId !== current.current.media?.id) setTime(value);
   }, []);
   const videoTransport = useVideoTransport({
-    videoRef, media: media?.sequence || nativeActive || nativeCapabilities === null ? null : media, loop: review.loop,
+    videoRef, media: media?.sequence || media?.stillImage || nativeActive || nativeCapabilities === null ? null : media, loop: review.loop,
+    trackPresentedFrames: videoCheck.showOverlay && videoCheck.regions.length > 0,
     speed, volume, muted, clock, restore: restorePosition,
     onTime: onPresentedTime, onPlaying: setPlaying, onPause: () => pauseHandler.current(),
     onDecodeError: (value, code) => decodeHandler.current(value, code),
@@ -156,7 +161,7 @@ export function usePlayer() {
     return transportRef.current.seek(clampPlaybackTime(value, getPlaybackRange())).then(() => true, reason => { report(reason); return false; });
   }, [report, getPlaybackRange]);
   const pause = useCallback(() => {cancelFrameSteps.current();if(scrub.current)scrub.current.playing=false;transportRef.current.pause();}, []);
-  const play = useCallback(() => {cancelFrameSteps.current();if(scrub.current){scrub.current.playing=true;return Promise.resolve();}return transportRef.current.play();}, []);
+  const play = useCallback(() => {if(current.current.media?.stillImage)return Promise.resolve();cancelFrameSteps.current();if(scrub.current){scrub.current.playing=true;return Promise.resolve();}return transportRef.current.play();}, []);
   const { direction } = transport;
   const playbackUrl = videoTransport.playbackUrl;
   const reviewHistory = useReviewHistory();
@@ -242,7 +247,7 @@ export function usePlayer() {
       }
       const snapshot = current.current;
       const revision = reviewRevision.current;
-      if (!snapshot.media) return;
+      if (!snapshot.media || snapshot.media.stillImage) return;
       await persistReview(snapshot.media.id, snapshot.review, revision);
       if (
         current.current.media?.id === snapshot.media.id &&
@@ -255,7 +260,7 @@ export function usePlayer() {
   const flushPosition = useCallback(async () => {
     if (scrub.current) return;
     const snapshot = current.current.media;
-    if (!snapshot) return;
+    if (!snapshot || snapshot.stillImage) return;
     const pending = restorePosition.current;
     const position =
       pending?.mediaId === snapshot.id
@@ -291,7 +296,7 @@ export function usePlayer() {
       restorePosition.current = null;
   }, [nativeActive, nativeTransport.ready, media?.id]);
   useEffect(() => {
-    if (!media) return;
+    if (!media || media.stillImage) return;
     const timer = window.setInterval(() => {
       if (transportRef.current.playing)
         void flushPosition().catch((reason) => {
@@ -299,10 +304,10 @@ export function usePlayer() {
         });
     }, 5000);
     return () => clearInterval(timer);
-  }, [media?.id, flushPosition, report]);
+  }, [media?.id, media?.stillImage, flushPosition, report]);
 
   useEffect(() => {
-    if (!media) return;
+    if (!media || media.stillImage) return;
     const revision = reviewRevision.current;
     const timer = window.setTimeout(() => {
       saveTimer.current = null;
@@ -313,7 +318,7 @@ export function usePlayer() {
       window.clearTimeout(timer);
       if (saveTimer.current === timer) saveTimer.current = null;
     };
-  }, [media?.id, review, persistReview]);
+  }, [media?.id, media?.stillImage, review, persistReview]);
 
   useEffect(
     () =>
@@ -352,9 +357,12 @@ export function usePlayer() {
         pending.check();
         pause();
         const sameSource = current.current.media?.id === result.media.id;
+        if (!sameSource) setPresentedImage(null);
         if (sameSource) { result.review = current.current.review; result.position = getCurrentTime(); }
-        if (result.media.sequence && result.reviewFps && result.reviewFps !== result.media.fps) reviewHistory.reset(result.media.path, result.review);
-        else reviewHistory.activate(result.media.path, result.review);
+        if (!result.media.stillImage) {
+          if (result.media.sequence && result.reviewFps && result.reviewFps !== result.media.fps) reviewHistory.reset(result.media.path, result.review);
+          else reviewHistory.activate(result.media.path, result.review);
+        }
         current.current = result;
         const resume = clampPlaybackTime(result.position ?? 0, effectivePlaybackRange(result.review.loop, result.media.duration, result.media.fps));
         restorePosition.current = {
@@ -372,7 +380,12 @@ export function usePlayer() {
         setProgress(null);
         pending.keepMedia(result.media.id);
         pending.phase = "decode"; pending.mediaId = result.media.id;
-        pending.onCancel(() => { cancelPicture.current(); setPlaybackError(true); setPlaybackCancelled(true); setNotice("Loading cancelled. Retry playback or select another tab."); });
+        pending.onCancel(() => {
+          cancelPicture.current();
+          if (result.media.stillImage) setPresentedImage(null);
+          setPlaybackError(true); setPlaybackCancelled(true);
+          setNotice(result.media.stillImage ? "Image loading cancelled." : "Loading cancelled. Retry playback or select another tab.");
+        });
         if (sameSource && transportRef.current.ready) pending.complete();
         else if (sameSource && nativeActive) nativeTransport.retry();
         });
@@ -390,12 +403,31 @@ export function usePlayer() {
     [flushSession, report, reviewHistory.activate, reviewHistory.reset, loadScope, pause, nativeActive, nativeTransport.retry, getCurrentTime],
   );
 
+  const presentImage = useCallback((id: string, error?: string) => {
+    const pending = loadScope.current;
+    if (!current.current.media?.stillImage || current.current.media.id !== id ||
+        pending?.phase !== "decode" || pending.mediaId !== id) return;
+    if (error !== undefined) {
+      setPlaybackError(true);
+      report(new Error(error));
+      pending.complete(false);
+      return;
+    }
+    setPresentedImage(id);
+    pending.complete();
+  }, [loadScope, report]);
+  useEffect(() => {
+    if (!media?.stillImage || playbackError || presentedImage === media.id) return;
+    const timeout = window.setTimeout(() => presentImage(media.id, "The image renderer did not respond."), 15_000);
+    return () => window.clearTimeout(timeout);
+  }, [media, playbackError, presentedImage, presentImage]);
+
   useEffect(() => {
     const pending = loadScope.current;
-    if (!pending || pending.phase !== "decode" || pending.mediaId !== media?.id || nativeActive || nativeCapabilities === null) return;
+    if (!media || !pending || pending.phase !== "decode" || pending.mediaId !== media.id || media.stillImage || nativeActive || nativeCapabilities === null) return;
     if (transport.ready) pending.complete();
     else if (playbackError) pending.complete(false);
-  }, [loadScope, media?.id, nativeActive, nativeCapabilities, transport.ready, playbackError]);
+  }, [loadScope, media?.id, media?.stillImage, nativeActive, nativeCapabilities, transport.ready, playbackError]);
 
   const unload = useCallback(async () => {
     loadScope.cancel();
@@ -538,17 +570,23 @@ export function usePlayer() {
     [seek, getCurrentTime],
   );
 
+  const playbackRange = effectivePlaybackRange(review.loop, media?.duration ?? 0, media?.fps);
+  const markerItems = useMemo(() => [...videoCheck.markers, ...timelineMarkers(review)]
+    .filter(marker => containsPlaybackTime(marker.time, playbackRange)), [review, videoCheck.markers, playbackRange.start, playbackRange.end]);
+  const jumpCheckMarker = useCallback((time: number) => {
+    if (!canNavigateTo(time)) return;
+    pause();
+    void seek(time);
+  }, [canNavigateTo, pause, seek]);
+
   const jumpMarker = useCallback(
     (direction: -1 | 1) => {
-      if (!current.current.media) return;
-      const marker = adjacentTimedItem(
-        timelineMarkers(current.current.review).filter(marker => canNavigateTo(marker.time)),
-        getCurrentTime(),
-        direction,
-      );
-      if (marker) seek(marker.time);
+      const marker = adjacentTimedItem(markerItems, getCurrentTime(), direction);
+      if (!marker) return;
+      if ("finding" in marker) jumpCheckMarker(marker.time);
+      else seek(marker.time);
     },
-    [seek, getCurrentTime, canNavigateTo],
+    [markerItems, seek, getCurrentTime, jumpCheckMarker],
   );
 
   const togglePlay = useCallback(() => {
@@ -915,9 +953,12 @@ export function usePlayer() {
     const currentTime = getCurrentTime(), next = clampPlaybackTime(currentTime, getPlaybackRange());
     if (Math.abs(next - currentTime) > 1e-6) void seekSourceTime(next);
   }, [media?.id, media?.fps, review.loop.start, review.loop.end, transport.ready, getCurrentTime, getPlaybackRange, seekSourceTime]);
-  const playbackRange = effectivePlaybackRange(review.loop, media?.duration ?? 0, media?.fps);
-  const markerItems = useMemo(() => timelineMarkers(review).filter(marker => containsPlaybackTime(marker.time, playbackRange)), [review, playbackRange.start, playbackRange.end]);
   const markerClock = getCurrentTime();
+  const ready = (media?.stillImage ? presentedImage === media.id : transport.ready) && !playbackCancelled;
+  const pictureTime = nativeActive ? markerClock : videoTransport.presentedTime;
+  const checkRegion = ready && !transport.buffering && videoCheck.showOverlay && pictureTime !== null
+    ? checkRegionAt(videoCheck.regions, pictureTime)
+    : null;
 
   return {
     videoRef,
@@ -926,10 +967,16 @@ export function usePlayer() {
     buffered:transport.buffered??browserBuffered,
     nativeAvailable,
     nativeActive,
+    imageBackend: nativeCapabilities === null ? "pending" as const : nativeAvailable ? "native" as const : "browser" as const,
+    presentImage,
+    retryImage: () => {
+      const {media, review} = current.current;
+      if (media?.stillImage) void load(async () => ({media, review, position: 0}));
+    },
     nativeState: nativeTransport.nativeState,
     nativeRequestId: nativeTransport.requestId,
     sequenceFrame: media?.sequence ? sequenceTransport.frame : null,
-    ready: transport.ready && !playbackCancelled,
+    ready,
     buffering: transport.buffering,
     ended: transport.ended && !playbackRange.restricted,
     playbackRange,
@@ -982,6 +1029,9 @@ export function usePlayer() {
     cancelScrub,
     seekSeconds,
     jumpMarker,
+    jumpCheckMarker,
+    videoCheck,
+    checkRegion,
     hasPreviousMarker:
       media !== null &&
       adjacentTimedItem(markerItems, markerClock, -1) !== null,

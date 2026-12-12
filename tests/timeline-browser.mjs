@@ -12,7 +12,8 @@ import React,{useState}from'react';import{createRoot}from'react-dom/client';impo
 const h=React.createElement;window.calls={seek:[],io:[],wave:[],thumb:[]};window.resolveWave=null;
 Object.assign(desktop,{waveform:id=>{window.calls.wave.push(id);return new Promise(resolve=>window.resolveWave=resolve)},thumbnail:async(id,time)=>{window.calls.thumb.push({id,time});return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="gray"/></svg>')},cancelOperation:async()=>{}});
 function Harness(){const[time,setTime]=useState(5),[audio,setAudio]=useState(true),[review,setReview]=useState({...emptyReview(),loop:{start:null,end:null,enabled:true,mode:'all'},markers:[{id:'m',time:30,text:'Marker30',color:'amber',resolved:false}],annotations:[{id:'a',time:25,duration:10,text:'Check edge',color:'#f2abff',x:.5,y:.5,fontSize:.035},{id:'p',kind:'pen',points:[{x:0,y:0},{x:1,y:1}],strokeWidth:.003,time:60,duration:2,text:'',color:'#ffffff',x:0,y:0,fontSize:.035}]});
-const p={media:{id:audio?'A':'B',duration:100,fps:30,hasAudio:audio},ready:true,busy:'Probing another source',time,review,seek:v=>{window.calls.seek.push(v);setTime(v)},seekSeconds(){},beginScrub:()=>false,annotationJumpTime:note=>note.time,canNavigateTo:()=>true,moveMarker(){},deleteMarker(){},setIORange:(start,end)=>{window.calls.io.push({start,end});setReview(r=>({...r,loop:{...r.loop,start,end}}))},toggleIORange:()=>setReview(r=>({...r,loop:{...r.loop,start:null,end:null,mode:'all'}}))};window.fixture={p,setAudio,setReview};return h('div',{style:{position:'absolute',top:300,left:50,width:900}},h(Timeline,{player:p}));}
+const [direction,setDirection]=useState(null),[autoScroll,setAutoScroll]=useState('page');
+const p={media:{id:audio?'A':'B',duration:100,fps:30,hasAudio:audio},ready:true,busy:'Probing another source',time,playing:direction!==null,direction,review,seek:v=>{window.calls.seek.push(v);setTime(v)},seekSeconds(){},beginScrub:()=>false,annotationJumpTime:note=>note.time,canNavigateTo:()=>true,moveMarker(){},deleteMarker(){},setIORange:(start,end)=>{window.calls.io.push({start,end});setReview(r=>({...r,loop:{...r.loop,start,end}}))},toggleIORange:()=>setReview(r=>({...r,loop:{...r.loop,start:null,end:null,mode:'all'}}))};window.fixture={p,setAudio,setReview,setAutoScroll,setDirection,setTime};return h('div',{style:{position:'absolute',top:300,left:50,width:900}},h(Timeline,{player:p,autoScroll}));}
 createRoot(document.getElementById('harness')).render(h(Harness));</script></body></html>`);
 let server, browser;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -78,8 +79,29 @@ try {
   assert.ok(Math.abs(await page.evaluate(() => window.fixture.p.review.loop.start) - 10) < .01, 'Overlapping handles must still allow expanding either endpoint.');
   await page.evaluate(() => window.fixture.setAudio(false)); await page.mouse.move(box.x + box.width * .5, box.y + 9);
   await wait(80); assert.equal(await page.evaluate(() => window.calls.wave.length), 1); assert.equal(await page.locator('.audio-waveform').count(), 0);
-  assert.deepEqual(errors, []); await page.screenshot({ path: join(folder, 'timeline.png') });
+  await page.screenshot({ path: join(folder, 'timeline.png') });
   console.log("PASS IO crossing clamps at one frame and audio-less media never requests a waveform");
+
+  await page.mouse.move(5, 5);
+  const waitForRange = (start, end) => page.waitForFunction(([start, end]) => {
+    const strip = document.querySelector('.timeline-strip');
+    return Number(strip.dataset.viewStart) === start && Number(strip.dataset.viewEnd) === end;
+  }, [start, end]);
+  await page.evaluate(() => { window.fixture.p.setIORange(20, 60); window.fixture.setTime(20); });
+  await waitForRange(20, 60);
+  await page.getByRole('button', { name: /Zoom time axis in/ }).click();
+  await waitForRange(20, 40);
+  await page.evaluate(() => { window.fixture.setDirection('forward'); window.fixture.setTime(40); });
+  await waitForRange(40, 60);
+  await page.evaluate(() => window.fixture.setDirection('reverse'));
+  await waitForRange(20, 40);
+  await page.evaluate(() => { window.fixture.setAutoScroll('follow'); window.fixture.setTime(35); });
+  await waitForRange(25, 45);
+  await page.evaluate(() => window.fixture.setTime(34));
+  await waitForRange(24, 44);
+  assert.equal(await main.locator('.seek-playhead').evaluate(el => el.style.left), '50%');
+  assert.deepEqual(errors, []);
+  console.log('PASS zoomed timeline pages by its full width and follows the playhead when selected');
 } finally { await browser?.close(); server?.kill(); }
 
 

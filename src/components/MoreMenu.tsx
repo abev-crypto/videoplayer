@@ -18,7 +18,7 @@ export interface MoreMenuItem {
 }
 
 /** One compact popup, with one level of named groups instead of a scrolling command list. */
-export function MoreMenu({ items }: { items: MoreMenuItem[] }) {
+export function MoreMenu({ items, label = "Export & more" }: { items: MoreMenuItem[]; label?: string }) {
   const {playback}=useControlFocus();
   const details = useRef<HTMLDetailsElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -54,7 +54,7 @@ export function MoreMenu({ items }: { items: MoreMenuItem[] }) {
   const closeGroup = () => {cancelTimer();setGroup(null);if(!playback)parentButton.current?.focus();};
   const select = (item:MoreMenuItem) => {cancelTimer();if(details.current)details.current.open=false;return item.action?.();};
   return <details ref={details} className="export-menu" onToggle={event => {setOpen(event.currentTarget.open); if (!event.currentTarget.open) {cancelTimer();setGroup(null);} }}>
-    <DisclosureTrigger title="Export & more" aria-label="Export & more"><Icon name="more" size={18}/></DisclosureTrigger>
+    <DisclosureTrigger title={label} aria-label={label}><Icon name="more" size={18}/></DisclosureTrigger>
     <div ref={panel} className="popover more-panel" onPointerLeave={()=>hover(null)} onKeyDown={event=>{
       if(group&&(event.key==="Escape"||event.key==="ArrowLeft")){event.preventDefault();event.stopPropagation();closeGroup();}
     }}>

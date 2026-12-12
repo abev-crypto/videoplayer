@@ -37,4 +37,5 @@ export function mediaSourceIdentity(path:string):string {
  }catch{return path;}
 }
 export const duplicateVideoMessage = 'This video is already loaded.';
+export const isStillImagePath = (path: string) => !/^https?:\/\//i.test(path) && /\.(png|jpe?g|bmp|gif|tiff?|webp|exr|tga|psd|dds|hdr|qoi|p[nbgpa]m)$/i.test(path);
 export const alreadyLoaded=(candidate:string,paths:readonly string[])=>paths.some(path=>mediaSourceIdentity(path)===mediaSourceIdentity(candidate));

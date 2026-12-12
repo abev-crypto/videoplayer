@@ -14,8 +14,8 @@ const output = join(root, "output", `package-verification-${Date.now()}`);
 mkdirSync(output, { recursive: true });
 const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
 let packageRoot = join(root, "src-tauri/target/release");
+const sevenZip = [process.env.FRAME_7ZIP_PATH, "C:/Program Files/7-Zip/7z.exe"].find(path => path && existsSync(path));
 if (artifact) {
-  const sevenZip = [process.env.FRAME_7ZIP_PATH, "C:/Program Files/7-Zip/7z.exe"].find(path => path && existsSync(path));
   if (!sevenZip) throw new Error("7-Zip is needed to inspect the installer without running it.");
   packageRoot = join(output, "extracted");
   execFileSync(sevenZip, ["x", "-y", `-o${packageRoot}`, artifact], { windowsHide: true, stdio: "pipe" });
@@ -73,6 +73,21 @@ const defaults=generated.slice(generated.indexOf('${If} $INSTDIR == "${PLACEHOLD
 assert.match(defaults,/\$PROGRAMFILES64\\\$\{PRODUCTNAME\}/);assert.ok(!defaults.includes('${UPGRADEPRODUCTNAME}'));
 assert.match(generated,/Function RestorePreviousInstallLocation\s+ReadRegStr \$4 SHCTX "\$\{MANUPRODUCTKEY\}" ""\s+StrCmp \$4 "" \+2 0\s+StrCpy \$INSTDIR \$4/);
 assert.match(generated,/Page custom FrameFileTypesCreate FrameFileTypesLeave/);assert.match(generated,/Function \.onInit[\s\S]*Call FrameFileTypesLoad/);const choices=readFileSync(join(root,'src-tauri/windows/file-types.generated.nsh'),'utf8');for(const extension of readFileSync(join(root,'src-tauri/src/video_files.rs'),'utf8').match(/SUPPORTED_EXTENSIONS[^=]*=\s*&\[([\s\S]*?)\]/)[1].matchAll(/"([a-z0-9]+)"/g))assert.ok(choices.includes('FrameType_'+extension[1]));assert.match(hook,/--file-types=\$FrameFileTypes/);console.log('PASS generated installer preserves upgrade location and offers the complete native extension list independently of Windows defaults');
-if(artifact){const executionManifest=join(output,'installer.manifest');execFileSync('mt.exe',['-nologo',`-inputresource:${artifact};#1`,`-out:${executionManifest}`],{env:prepareRustEnvironment(),windowsHide:true,stdio:'pipe'});assert.match(readFileSync(executionManifest,'utf8'),/requestedExecutionLevel[^>]*level="requireAdministrator"/);console.log('PASS actual installer execution manifest requests administrator confirmation');}
+if (artifact) {
+  const executionManifest = join(output, "installer.manifest");
+  try {
+    execFileSync("mt.exe", ["-nologo", "-inputresource:" + artifact + ";#1", "-out:" + executionManifest],
+      {env:prepareRustEnvironment(), windowsHide:true, stdio:"pipe"});
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    // GNU toolchains may lack the Windows SDK. Read the same RT_MANIFEST #1
+    // directly from the PE resources, independent of the NSIS payload.
+    const xml = execFileSync(sevenZip, ["x", "-tPE", "-so", artifact, ".rsrc\\MANIFEST\\1"],
+      {windowsHide:true, stdio:"pipe"});
+    writeFileSync(executionManifest, xml);
+  }
+  assert.match(readFileSync(executionManifest,'utf8'),/requestedExecutionLevel[^>]*level="requireAdministrator"/);
+  console.log('PASS actual installer execution manifest requests administrator confirmation');
+}
 writeFileSync(join(output, "result.json"), JSON.stringify({ artifact: artifact ?? null, artifactSha256: artifact ? hash(artifact) : null, provider: manifest, tools: toolsManifest.version, checks: artifact?7:6 }, null, 2));
 console.log(`Package proof: ${output}`);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, unlinkSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import {resetNativeInputs,restoreNativeInputs,testUiDefaults,playbackInterval} from './native-ui-helpers.mjs';
@@ -80,8 +80,10 @@ async function drop(path, kind = "native") {
   const previousRequest = (await state())?.requestId ?? 0;
   // New documents are an explicit '+' drop; ordinary picture drops now open B.
   const box = await page.locator(".add-tab").boundingBox(), ratio = await page.evaluate(() => devicePixelRatio || 1);
-  await invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [path], position: { x: (box.x + box.width / 2) * ratio, y: (box.y + box.height / 2) * ratio } } });
+  await invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [kind === "sequence" ? dirname(path) : path], position: { x: (box.x + box.width / 2) * ratio, y: (box.y + box.height / 2) * ratio } } });
   if (kind === "sequence") {
+    const picker = page.getByRole("dialog", { name: "Open image sequence", exact: true });
+    await picker.getByRole("button", { name: "Open", exact: true }).click();
     await page.locator('.primary-slot .sequence-picture').waitFor();const button=page.getByRole('button',{name:'Pause',exact:true});if(await button.count())await button.click();const input=page.getByRole('textbox',{name:'Go to time',exact:true});await input.fill('0');await input.press('Enter');await input.blur();await page.locator('.primary-slot .sequence-picture[data-frame-index="0"]').waitFor();
     return;
   }

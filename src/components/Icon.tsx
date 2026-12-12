@@ -21,6 +21,7 @@ const paths = {
   markerNext: "M4 3h7v10l-3.5-2L4 13V3Zm11 3 6 6-6 6",
   restore: "M7 7h14v14H7V7ZM3 16V3h13",
   ruler: "M4 4h16v16H4V4Zm4 0v5m4-5v3m4-3v5M4 12h3m-3 4h5",
+  gallery: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   grid: "M3 3h18v18H3V3Zm6 0v18m6-18v18M3 9h18M3 15h18",
   window: "M4 4h16v16H4V4Z",
   split: "M3 4h18v16H3V4Zm9 0v16",
@@ -64,14 +65,17 @@ export function Icon({
   name,
   size = 18,
   style,
+  className,
 }: {
   name: IconName;
   size?: number;
   style?: CSSProperties;
+  className?: string;
 }) {
   return (
     <svg
       aria-hidden="true"
+      className={className}
       width={size}
       height={size}
       viewBox="0 0 24 24"

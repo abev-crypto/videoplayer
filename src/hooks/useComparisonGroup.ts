@@ -8,10 +8,11 @@ import {comparisonAddition,comparisonTiles,comparisonTileStyle} from '../domain/
 
 /** Three stable follower owners share A's clock and one group admission policy. */
 export function useComparisonGroup(primary:Parameters<typeof useComparison>[0],sequence?:Parameters<typeof useComparison>[1],bindings:Parameters<typeof useComparison>[2]={}){
- const [enabled,setEnabled]=useState(false),[order,setOrder]=useState([0,1,2]),[selected,setSelected]=useState(0);
+ const [comparisonEnabled,setEnabled]=useState(false),[order,setOrder]=useState([0,1,2]),[selected,setSelected]=useState(0);
+ const enabled=comparisonEnabled&&!primary.media?.stillImage;
  const current=useRef<{primary:typeof primary;followers:ComparisonController[];order:number[]}>({primary,followers:[],order});
  const reserved=useRef(new Map<number,symbol>());
- const validate=(media:MediaInfo)=>{const c=current.current;const paths=[c.primary.media?.path,...c.followers.map(f=>f.getSource()?.path)].filter((p):p is string=>Boolean(p));if(alreadyLoaded(media.path,paths))throw Error(duplicateVideoMessage);};
+ const validate=(media:MediaInfo)=>{const c=current.current;if(media.stillImage||c.primary.media?.stillImage)throw Error('Choose a video or image sequence for comparison.');const paths=[c.primary.media?.path,...c.followers.map(f=>f.getSource()?.path)].filter((p):p is string=>Boolean(p));if(alreadyLoaded(media.path,paths))throw Error(duplicateVideoMessage);};
  const allowPeek=(index:number)=>()=>{const c=current.current,loaded=c.order.filter(i=>c.followers[i]?.source);return loaded.length===1&&loaded[0]===index;};
  const b=useComparison(primary,sequence,bindings,{slot:'secondary',enabled,onEnabledChange:setEnabled,validate,allowPeek:allowPeek(0)});
  const c=useComparison(primary,sequence,bindings,{slot:'tertiary',enabled,onEnabledChange:setEnabled,validate,allowPeek:allowPeek(1)});

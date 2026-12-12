@@ -6,6 +6,8 @@ mod cancellation_tests;
 mod commands;
 mod exports;
 mod file_open;
+mod image_files;
+mod image_export;
 mod image_sequences;
 mod media;
 mod performance;
@@ -28,6 +30,7 @@ mod taskbar;
 #[cfg(test)]
 mod test_support;
 mod video_files;
+mod video_check;
 mod waveform;
 mod window_state;
 mod window_commands;
@@ -141,10 +144,15 @@ pub fn run() {
             commands::get_position,
             commands::save_position,
             commands::waveform,
+            commands::check_video,
             commands::prepare_reverse,
             commands::list_sibling_videos,
+            commands::sibling_thumbnail,
+            commands::pick_slide_images,
             commands::reveal_media,
             commands::copy_frame,
+            commands::save_image,
+            media_drop::drag_image,
             commands::get_always_on_top,
             commands::set_always_on_top,
             commands::get_ui_preferences,
@@ -162,6 +170,7 @@ pub fn run() {
             taskbar::update_taskbar_controls,
             shell_integration::register_file_types,
             shell_integration::unregister_file_types,
+            shell_integration::set_image_thumbnail_provider,
             shell_integration::open_default_apps,
             shell_integration::shell_integration_status,
             commands::make_demo,
