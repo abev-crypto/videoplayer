@@ -23,6 +23,7 @@ import { useBrowseGestures } from "../hooks/useBrowseGestures";
 
 interface Props {
   player: Player;
+  prepareFrame?: () => ((point: Point) => void) | undefined;
   folder?: FolderNavigation;
   focused?: boolean;
   onFocusChange?(value: boolean): void;
@@ -54,6 +55,7 @@ interface Props {
 }
 export function PlayerSurface({
   player: p,
+  prepareFrame,
   folder, focused = false, onFocusChange, motion = true,
   zoom,
   setZoom,
@@ -87,6 +89,15 @@ export function PlayerSurface({
   const plane = p.mediaPlaneRef;
   const stillImage = Boolean(p.media?.stillImage);
   const cropStart = useRef<Point | null>(null);
+  const transfer = useRef<{ id: number; send: (point: Point) => void } | null>(null);
+  const [transferring, setTransferring] = useState(false);
+  const endTransfer = () => { transfer.current = null; setTransferring(false); };
+  useEffect(() => {
+    if (!transferring) return;
+    const cancel = (e: KeyboardEvent) => { if (e.key === "Escape") endTransfer(); };
+    window.addEventListener("keydown", cancel, true);
+    return () => window.removeEventListener("keydown", cancel, true);
+  }, [transferring]);
   const browse = useBrowseGestures(p, folder, containerRef, zoom, motion, !selecting && !annotationEditing);
   const ratio =
     p.media?.sequence && p.sequenceFrame ? p.sequenceFrame.width / p.sequenceFrame.height : intrinsic && intrinsic.source === p.playbackUrl
@@ -132,6 +143,15 @@ export function PlayerSurface({
         if (!p.media || event.button !== 0 || annotationEditing) return;
         if (event.target instanceof Element && event.target.closest("button,input,textarea,select,dialog")) return;
         const point = { x: event.clientX, y: event.clientY };
+        if (!selecting && !stillImage && event.shiftKey && event.isPrimary && event.pointerType === "mouse") {
+          const send = prepareFrame?.();
+          if (!send) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          transfer.current = { id: event.pointerId, send };
+          setTransferring(true);
+          return;
+        }
         if (!selecting && browse.down(event)) return;
         if (!selecting && zoom === 1) return;
         if (selecting) {
@@ -141,6 +161,7 @@ export function PlayerSurface({
         } else { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); viewport.startPan(point); }
       }}
       onPointerMove={(event) => {
+        if (transfer.current) return;
         if (browse.move(event)) return;
         if (selecting && cropStart.current && plane.current)
           {const next = cropFromDrag(
@@ -151,22 +172,31 @@ export function PlayerSurface({
         else viewport.movePan({ x: event.clientX, y: event.clientY });
       }}
       onPointerUp={(event) => {
+        if (transfer.current?.id === event.pointerId) {
+          const { send } = transfer.current;
+          endTransfer();
+          send({ x: event.clientX * devicePixelRatio, y: event.clientY * devicePixelRatio });
+          return;
+        }
         browse.up(event);
         cropStart.current = null;
         cropDrag.finish(event);
         viewport.endPan();
       }}
       onPointerCancel={() => {
+        endTransfer();
         browse.cancel();
         cropStart.current = null;
         cropDrag.cancel(); viewport.cancelPan();
       }}
       onLostPointerCapture={() => {
+        endTransfer();
         browse.cancel();
         cropStart.current = null;
         cropDrag.cancel(); viewport.cancelPan();
       }}
     >
+      {transferring && <div className="frame-transfer">PNG · Drop on Explorer or Canvas</div>}
       {p.media&&!stillImage&&<LetterboxBackdrop enabled={effectsEnabled&&!nativePicture} video={p.videoRef} frame={p.sequenceFrame}
         sourceKey={p.playbackUrl} view={viewport.size} image={{x:(viewport.size.width-fit.width*paintZoom)/2+pan.x,y:(viewport.size.height-fit.height*paintZoom)/2+pan.y,width:fit.width*paintZoom,height:fit.height*paintZoom}} flipX={flipX}/>}
       {p.media ? (

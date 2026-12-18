@@ -195,6 +195,7 @@ export interface DesktopAPI {
   cancelOperation(operationId: string): Promise<void>;
   releaseMedia(id: string): Promise<void>;
   retainMedia(id: string): Promise<MediaInfo>;
+  prepareNextImage(id: string, name: string | null): Promise<void>;
   siblingThumbnail(id: string, name: string, operationId: string): Promise<string>;
   pickSlideImages(): Promise<string[]>;
   listSiblingVideos(id: string): Promise<SiblingVideo[]>;

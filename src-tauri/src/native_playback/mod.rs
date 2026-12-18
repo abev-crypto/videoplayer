@@ -7,6 +7,7 @@ mod cache_budget;
 mod buffer;
 mod node;
 mod images;
+pub(crate) mod lookahead;
 mod render;
 mod pacing;
 mod glass;

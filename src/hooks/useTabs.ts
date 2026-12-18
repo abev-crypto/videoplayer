@@ -11,7 +11,7 @@ import { cancelledLoad } from "./loadOperation";
 import type { LoadOperation } from "./loadOperation";
 import { insertTab, orderTabs } from "../domain/tabs";
 import {initialPlayback} from '../domain/openPlayback';
-import {mediaSourceIdentity} from '../domain/mediaDrop';
+import {isStillImagePath, mediaSourceIdentity} from '../domain/mediaDrop';
 import type {UiPreferences} from '../shared/contracts';
 import { useRecentFiles } from "./useRecentFiles";
 
@@ -180,7 +180,10 @@ export function useTabs(player: Player, beforeSourceChange?: () => Promise<void>
       const existing = tabsRef.current.find(tab => Boolean(tab.media.sequence) === asSequence && mediaSourceIdentity(tab.media.path) === mediaSourceIdentity(path));
       if (existing && !options?.validate && !options?.restore) return select(existing.id);
       const desired = {}; return load(async operation => {
-      const inspection = await operation.wait(desktop.inspectSequence(path, operation.operationId, !asSequence));
+      // Browse targets are already known files. Only explicit sequences or
+      // unclassified paths (including dropped folders) require inspection.
+      const inspection = options?.browseFrom && !asSequence && isStillImagePath(path)
+        ? null : await operation.wait(desktop.inspectSequence(path, operation.operationId, !asSequence));
       if (asSequence && !inspection) throw Error("The image sequence is unavailable.");
       if (!inspection) {try{return await desktop.openPath(path, operation.operationId,options?.useBrowserSession);}catch(reason){operation.check();if(/^https?:\/\//i.test(path))setFailedUrl(path);throw reason;}}
       if (inspection.suggestedGroupId) return desktop.openSequence(inspection.id, inspection.suggestedGroupId, options?.restore?.sequenceFps, operation.operationId);

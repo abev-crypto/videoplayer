@@ -1,6 +1,6 @@
 {
   "name": "frame-review-player",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "private": true,
   "description": "A focused local video review player",
   "type": "module",

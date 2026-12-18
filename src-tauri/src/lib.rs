@@ -40,6 +40,7 @@ mod shortcut_bindings;
 mod screenshot_settings;
 mod interaction_preferences;
 mod updates;
+mod workspace;
 
 use std::{
     sync::{
@@ -94,6 +95,7 @@ pub fn run() {
             app.manage(media_drop::Registry::new());
             let directory = app.path().app_data_dir()?;
             std::fs::create_dir_all(&directory)?;
+            app.manage(workspace::Scope::new(&directory));
             app.manage(recent_files::RecentFiles::new(directory.join("recent-files.json")));
             app.manage(Arc::new(media::AppState::new(directory)));
             let settings = window_state::WindowState::new(
@@ -114,10 +116,18 @@ pub fn run() {
             } }
             if window.label()=="main" && matches!(event,tauri::WindowEvent::Destroyed) {
                 window.state::<media_drop::Registry>().close();
-                if let Some(settings)=window.app_handle().get_webview_window("settings") { let _=settings.close(); }
+                for label in ["settings", "canvas", "explorer"] {
+                    if let Some(child) = window.app_handle().get_webview_window(label) { let _ = child.close(); }
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            workspace::open_workspace,
+            workspace::explorer_scan,
+            workspace::explorer_thumbnail,
+            workspace::workspace_capture,
+            workspace::canvas_files,
+            workspace::canvas_import,
             commands::open_media,
             media_drop::install_media_drop,
             performance::get_performance_preferences,
@@ -148,6 +158,7 @@ pub fn run() {
             commands::prepare_reverse,
             commands::list_sibling_videos,
             commands::sibling_thumbnail,
+            commands::prepare_next_image,
             commands::pick_slide_images,
             commands::reveal_media,
             commands::copy_frame,

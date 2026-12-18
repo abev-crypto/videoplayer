@@ -121,6 +121,6 @@ function SettingsPanel(){
       {section==='shortcuts'&&<ShortcutSettings bindings={value.shortcutBindings} onChange={(id,chord)=>ui.update({shortcutUpdates:{[id]:chord}})} onReset={()=>ui.update({shortcutBindings:{}})}/>}
     </main>
     {error&&<div role="status" className="settings-status">{error}<CommandButton label="Dismiss settings message" variant="icon" aria-label="Dismiss settings message" onClick={()=>setError('')}><Icon name="close" size={12}/></CommandButton></div>}
-    <footer className="settings-footer"><span>Videotape 1.12.0</span><span>Changes save automatically</span></footer>
+    <footer className="settings-footer"><span>Videotape 1.12.1</span><span>Changes save automatically</span></footer>
   </div></ControlFocusProvider>;
 }

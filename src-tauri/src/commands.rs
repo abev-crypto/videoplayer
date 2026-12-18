@@ -8,7 +8,7 @@ use std::{path::Path, sync::Arc};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-async fn blocking<T, F>(work: F) -> Result<T, String>
+pub(crate) async fn blocking<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
@@ -416,6 +416,22 @@ pub async fn list_sibling_videos(
         else { crate::video_files::siblings(&session.source) }
     })
     .await
+}
+
+#[tauri::command]
+pub async fn prepare_next_image(
+    state: State<'_, Arc<AppState>>, id: String, name: Option<String>,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let path = if let Some(name) = name {
+            let (path, _) = state.sibling_file(&id, &name)?;
+            if !crate::image_files::supported(&path) { return Err("Expected a still image.".into()); }
+            Some(path)
+        } else { None };
+        crate::native_playback::lookahead::prepare(path);
+        Ok(())
+    }).await
 }
 
 #[tauri::command]

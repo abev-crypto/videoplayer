@@ -22,6 +22,8 @@ import { dragPlayerWindow, exitWindowFullscreen, restorePlayerWindow, toggleWind
 import { useTaskbarControls } from "./hooks/useTaskbarControls";
 import type { NormalizedCrop } from "./domain/geometry";
 import { desktop, onCloseRequest } from "./infrastructure/desktop";
+import { observeWorkspace, openWorkspace } from "./infrastructure/workspace";
+import { DockArea, useDockLayout } from "./components/WorkspaceDock";
 import { usePlayer } from "./hooks/usePlayer";
 import { useReviewIO } from "./hooks/useReviewIO";
 import { useAppUpdates } from "./hooks/useAppUpdates";
@@ -154,6 +156,7 @@ function Workspace() {
   const floating = useHudDrag(floatingRef, ui.value.hudPositions.controls ?? ui.value.floatingPosition,
     value => ui.setHudPosition("controls", value), { enabled: floatingActive && !chrome.toolsOpen, defaultPosition: { x: .5, y: 1 }, insets: { bottom: 40, top: 44 } });
   const stageRef = useRef<HTMLElement>(null);
+  const dock = useDockLayout(p.report);
   const io = useReviewIO(p, crop, annotationsEnabled);
   const [imageExportId, setImageExportId] = useState<string | null>(null);
   const openImageExport = () => {
@@ -161,6 +164,12 @@ function Workspace() {
   };
   useEffect(() => setImageExportId(null), [p.media?.id]);
   const drop = useMediaDropRouting(p, tabs, comparison, tabsRef, newTabRef, chrome.revealHeader, io.importReview,chrome.hideSoon,stageRef), enqueueFiles = drop.enqueue;
+  const previewFile = useRef<((path: string) => void) | null>(null);
+  previewFile.current = path => {
+    enqueueFiles.cancel("primary");
+    void tabs.openPath(path).catch(p.report);
+  };
+  useEffect(() => observeWorkspace<string>("workspace-preview", path => previewFile.current?.(path), p.report), [p.report]);
   useLoadCancellation(p, comparison, enqueueFiles.cancel, io);
   const noteRef = useRef<HTMLTextAreaElement>(null),
     jumpRef = useRef<HTMLInputElement>(null),
@@ -356,6 +365,14 @@ function Workspace() {
     ...(!stillImage ? [videoCheckOverlay] : []),
   ]:items;});
   const moreItems: MoreMenuItem[] = [
+    { label: "Workspace", icon: "layers", children: [
+      { label: "Dock Explorer & Canvas", icon: "split", action: () => dock.both(true) },
+      { label: "Open Explorer & Canvas", icon: "window", action: () => dock.both(false) },
+      { label: "Explorer", icon: "folder", action: () => void openWorkspace("explorer").catch(p.report) },
+      { label: "Canvas", icon: "layers", action: () => void openWorkspace("canvas").catch(p.report) },
+      { label: stillImage ? "Pin image to Canvas" : "Pin frame to Canvas", icon: "pin", disabled: frameDisabled || !!p.busy, action: () => void io.prepareReference("png")?.() },
+      { label: "Pin I/O as GIF", icon: "film", disabled: disabled || !!p.busy || !!p.media?.sequence || stillImage, action: () => void io.prepareReference("gif")?.() },
+    ] },
     { label: "Recent files", icon: "folder", children: [
       ...tabs.recent.items.map(item => ({ label: `${item.name}${item.sequence ? " (sequence)" : ""} · ${item.path}`, buttonName:`Open ${item.name}${item.sequence ? " sequence" : ""}`, sourceChange:true, icon: "film" as const, action: () => { enqueueFiles.cancel("primary"); return tabs.openPath(item.path, {asSequence:item.sequence}).catch(p.report); } })),
       { label: "Clear recent files", icon: "trash", disabled: !tabs.recent.items.length, action: () => void tabs.recent.clear().catch(p.report) },
@@ -451,7 +468,7 @@ function Workspace() {
       data-allow-motion={ui.value.allowMotion ? "" : undefined}
       className={`app ${stillImage ? "is-still-image" : ""} ${focused ? "focus-view" : ""} ${chrome.overlay || focused ? "is-overlay" : ""} ${chrome.maximized ? "is-maximized" : ""} ${chrome.fullscreen ? "is-fullscreen" : ""} ${ui.value.visualEffects ? "has-effects" : "effects-off"} ${attention?"is-attention":""} ${drop.externalTabs ? "external-tabs" : ""} ${drop.target ? `drop-${drop.target}` : ""} ${floatingActive ? "is-floating" : ""} ${chrome.controlsVisible ? "controls-visible" : ""} ${chrome.headerVisible && !focused ? "header-visible" : ""} ${chrome.toolsOpen ? "tools-open" : ""}`}
       style={{"--accent":ui.value.accent} as React.CSSProperties}
-      onContextMenuCapture={menus.capture}
+      onContextMenuCapture={event => { if (!(event.target as Element).closest(".dock-pane")) menus.capture(event); }}
       onContextMenu={onChromeContextMenu}
     >
       <header
@@ -571,12 +588,14 @@ function Workspace() {
           </div>
         </div>
       </header>
+      <DockArea dock={dock}>
       <main ref={stageRef} className={`video-stage compare-${comparison.mode}${comparison.peek ? ` peek-${comparison.peek}` : ""}${nativePictures.active ? " has-native-pictures" : ""}`}>
         {drop.overlay&&<MediaDropOverlay {...drop.overlay}/>}
         {p.media&&!focused&&ui.value.videoInfoEnabled&&<VideoInformation media={p.media} fields={ui.value.videoInfoFields}/>}
         <div className="primary-slot" style={comparison.layout.primaryStyle}>
           <PlayerSurface
             player={p}
+            prepareFrame={() => io.prepareReference("png")}
             focused={focused} onFocusChange={setFocusView} motion={motion}
             folder={comparison.mode === "off" ? tabs.folder : undefined}
             zoom={zoom}
@@ -614,6 +633,7 @@ function Workspace() {
         {!stillImage && notesOpen && <NotesHud player={p} noteRef={noteRef} position={ui.value.hudPositions.notes??{x:1,y:.1}} onPositionChange={value=>ui.setHudPosition('notes',value)} onClose={()=>setNotesOpen(false)}/>}
 
       </main>
+      </DockArea>
       {!stillImage && <div
         ref={chrome.bottomRef}
         className="bottom-chrome"

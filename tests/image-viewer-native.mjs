@@ -115,6 +115,15 @@ try {
     window.imageIpc = [];
     window.addEventListener("frame-test-ipc", event => window.imageIpc.push(event.detail));
   });
+  // selectOption() alone bypasses the pointer path that opens the native
+  // WebView picker. Exercise the arrow first while playback owns focus.
+  async function checkPicker(choice, whileOpen) {
+    const rect = await choice.boundingBox();
+    await page.mouse.click(rect.x + rect.width - 9, rect.y + rect.height / 2);
+    await page.waitForFunction(el => el.matches(":open"), await choice.elementHandle(), {timeout: 1500});
+    if (whileOpen) await whileOpen();
+    await page.keyboard.press("Escape");
+  }
   const overview = page.getByRole("dialog", {name:"Folder overview"});
   async function pullOverview() {
     const rect = await page.locator(".preview").boundingBox();
@@ -138,6 +147,7 @@ try {
   await overview.getByRole("button", {name:"Videos",exact:true}).click();
   assert.equal(await overview.locator(".overview-tile").count(),2);
   await overview.locator("img").evaluateAll(images => Promise.all(images.map(i => i.decode())));
+  await checkPicker(overview.getByLabel("Sort by"));
   await overview.getByLabel("Sort by").selectOption("size");
   await overview.getByLabel("Sort ascending").or(overview.getByLabel("Sort descending")).click();
   await overview.getByLabel("Sort by").selectOption("name");
@@ -190,8 +200,13 @@ try {
   await checkTabs(first);
   await page.getByLabel("Stop slideshow").click();
   console.log("PASS touch swipe, pinch overview, horizontal wheel and same-tab folder slideshow");
+  // The last manual step was backwards. Stopping the slideshow switches
+  // its wraparound target to the preceding image in the folder.
+  await page.waitForFunction(name => window.imageIpc.some(entry =>
+    entry.command === "prepare_next_image" && entry.args.name === name), basename(prior));
   const opened = performance.now();
   await page.evaluate(() => {
+    window.navigationStart = window.imageIpc.length;
     window.peakTabs = 1;
     window.tabObserver = new MutationObserver(() => {
       window.peakTabs = Math.max(window.peakTabs, document.querySelectorAll('[role="tab"]').length);
@@ -214,6 +229,9 @@ try {
   await shown(first);
   await checkTabs(first);
   assert.equal(await page.evaluate(() => { window.tabObserver.disconnect(); return window.peakTabs; }), 1);
+  const browseCommands = await page.evaluate(() => window.imageIpc.slice(window.navigationStart).map(entry => entry.command));
+  assert.equal(browseCommands.includes("inspect_sequence"), false, "still navigation bypasses sequence inspection");
+  assert.ok(browseCommands.filter(name => name === "list_sibling_videos").length < 2, "adjacent images reuse the folder listing");
   await drop(second);
   await shown(second);
   await checkTabs(first, second);
@@ -247,7 +265,22 @@ try {
 
   await page.getByRole("button",{name:"Start slideshow"}).click();
   const controls = page.locator(".slide-controls");
-  await controls.getByLabel("Slide duration").selectOption("1");
+  const counter = controls.locator("span");
+  assert.equal(await counter.evaluate(el => getComputedStyle(el).userSelect), "none");
+  const number = await counter.boundingBox();
+  await page.mouse.move(number.x + 6, number.y + number.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(number.x + number.width - 4, number.y + number.height / 2, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => document.getSelection()?.toString()), "");
+  const duration = controls.getByLabel("Slide duration");
+  await duration.selectOption("1");
+  await checkPicker(duration, async () => {
+    await wait(1250);
+    assert.ok(await duration.evaluate(el => el.matches(":open")));
+    assert.equal(await picture(basename(second)).isVisible(), true, "picker should suspend slide changes");
+  });
+  console.log("PASS opening both native pickers by mouse, no counter selection, and no advance during a duration change");
   await shown(first);
   await page.keyboard.press("Space");
   await controls.getByLabel("Resume slideshow").waitFor();

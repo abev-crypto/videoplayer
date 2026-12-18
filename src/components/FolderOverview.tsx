@@ -7,6 +7,7 @@ import type { FolderNavigation } from "../hooks/useFolderNavigation";
 import type { Player } from "../hooks/usePlayer";
 import { desktop } from "../infrastructure/desktop";
 import type { SiblingVideo } from "../shared/contracts";
+import { Choice } from "./Controls";
 import { Icon } from "./Icon";
 import "./folder-overview.css";
 
@@ -116,19 +117,23 @@ export function FolderOverview({folder, player, motion, accent}: {folder: Folder
     if (closing.current) return;
     closing.current = true;
     const modal = dialog.current!;
+    // Start the jump while the overview is retracting. Do not add the
+    // animation duration to decoding time, even when the target is cached.
+    const jumping = !slides && file && file.path !== path;
+    if (jumping) folder.stopSlides();
+    const opened = jumping ? folder.openFile(file).catch(reason => { player.report(reason); return false; }) : null;
     const tile = target ?? modal.querySelector<HTMLElement>("[aria-current=true]");
     if (motion) {
       const rect = tile?.getBoundingClientRect();
       if (rect) modal.style.transformOrigin = (rect.x + rect.width / 2) + "px " + (rect.y + rect.height / 2) + "px";
       await modal.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.18)" }],
-        { duration: 185, easing, fill: "forwards" }).finished.catch(() => {});
+        { duration: 155, easing, fill: "forwards" }).finished.catch(() => {});
     }
-    if (!modal.isConnected) return;
-    folder.setOverview(false);
+    if (!modal.isConnected && !opened) return;
+    if (modal.isConnected) folder.setOverview(false);
     if (slides) { await folder.startSlides(images); return; }
-    if (file && file.path !== path) {
-      folder.stopSlides();
-      if (await folder.openFile(file)) {
+    if (file && opened) {
+      if (await opened) {
         if (wasPlaying.current && !file.image) await player.play();
         return;
       }
@@ -158,9 +163,9 @@ export function FolderOverview({folder, player, motion, accent}: {folder: Folder
     </div>
     <div className="overview-tools">
       <div>{filters.map(label => <button key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}</div>
-      <label>Sort by <select aria-label="Sort by" value={sort} onChange={e => folder.setSort(e.target.value as FolderSort)}>
+      <label>Sort by <Choice aria-label="Sort by" value={sort} onChange={e => folder.setSort(e.target.value as FolderSort)}>
         <option value="name">Name</option><option value="modified">Date modified</option>
-        <option value="size">Size</option><option value="type">File type</option></select></label>
+        <option value="size">Size</option><option value="type">File type</option></Choice></label>
       <button aria-label={descending ? "Sort ascending" : "Sort descending"} title={descending ? "Descending" : "Ascending"}
         onClick={() => folder.setDescending(!descending)}>{descending ? "↓" : "↑"}</button>
       <label title="Thumbnail size"><Icon name="gallery" size={14}/><input type="range" aria-label="Thumbnail size"
@@ -198,9 +203,9 @@ export function SlideControls({ folder, player }: { folder: FolderNavigation; pl
     <button aria-label={toggle} title={toggle + " (Space)"} onClick={() => folder.setPaused(!folder.paused)}><Icon name={folder.paused ? "play" : "pause"}/></button>
     <button aria-label="Next slide" onClick={() => void folder.openAdjacent(1).catch(player.report)}><Icon name="next"/></button>
     <span>{folder.slideIndex + 1} / {folder.sequence.length}</span>
-    <select aria-label="Slide duration" value={folder.seconds} onChange={e => { folder.setSeconds(+e.target.value); e.target.blur(); }}>
+    <Choice aria-label="Slide duration" value={folder.seconds} onChange={e => { folder.setSeconds(+e.target.value); e.target.blur(); }}>
       {[1, 2, 3, 5, 10, 15, 30].map(s => <option key={s} value={s}>{s} s</option>)}
-    </select>
+    </Choice>
     <button aria-label="Stop slideshow" title="Stop slideshow (Esc)" onClick={folder.stopSlides}><Icon name="close"/></button>
   </div>;
 }

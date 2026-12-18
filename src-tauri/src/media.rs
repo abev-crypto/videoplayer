@@ -812,10 +812,7 @@ impl AppState {
     }
 
 
-    pub(crate) fn sibling_thumbnail(
-        &self, app: &AppHandle, id: &str, name: &str, token: &crate::cancellation::Cancellation,
-    ) -> Result<String, String> {
-        token.check()?;
+    pub(crate) fn sibling_file(&self, id: &str, name: &str) -> Result<(PathBuf, fs::Metadata), String> {
         let session = self.session(id)?;
         if session.sequence.is_some() || session.remote.is_some() ||
             Path::new(name).file_name().and_then(|n| n.to_str()) != Some(name) ||
@@ -828,6 +825,20 @@ impl AppState {
         if !file.is_file() || path.canonicalize().map_err(|e| e.to_string())?.parent() != Some(parent) {
             return Err("Invalid preview source.".into());
         }
+        Ok((path, file))
+    }
+
+    pub(crate) fn sibling_thumbnail(
+        &self, app: &AppHandle, id: &str, name: &str, token: &crate::cancellation::Cancellation,
+    ) -> Result<String, String> {
+        token.check()?;
+        let (path, file) = self.sibling_file(id, name)?;
+        self.file_preview(app, path, file, token)
+    }
+
+    pub(crate) fn file_preview(
+        &self, app: &AppHandle, path: PathBuf, file: fs::Metadata, token: &crate::cancellation::Cancellation,
+    ) -> Result<String, String> {
         let fingerprint = file_fingerprint(&path, &file);
         let preview = if crate::image_files::supported(&path) {
             self.still_thumbnail_file(&path, &fingerprint, Some(token))?

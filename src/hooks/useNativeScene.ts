@@ -109,6 +109,10 @@ export function useNativeScene(options: Options) {
     measure.current = schedule;
     const resize = new ResizeObserver(schedule), mutation = new MutationObserver(schedule);
     const value = latest.current;
+    // Switching a single dock from left to right can move the picture without
+    // changing its size. Observe the grid tracks as well as the stage bounds.
+    const grid = value.stage.current?.parentElement;
+    if (grid) mutation.observe(grid, { attributes: true, attributeFilter: ["style"] });
     const elements = [value.stage.current, value.primary.element(), value.primary.viewport(), value.secondary.element(), value.secondary.viewport(),...(value.additional??[]).flatMap(p=>[p.element(),p.viewport()])];
     for (const element of new Set(elements.filter((element): element is Element => Boolean(element)))) {
       resize.observe(element); mutation.observe(element, { attributes: true, attributeFilter: ["style"] });

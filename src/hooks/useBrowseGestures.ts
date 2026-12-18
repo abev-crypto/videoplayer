@@ -62,8 +62,8 @@ export function useBrowseGestures(p: Player, folder: FolderNavigation | undefine
     if (!entry || !folder || !p.ready || p.media?.path !== entry.path) return;
     folder.direction.current = null;
     if (motion && !folder.overview) {
-      paint(entry.sign * Math.min(125, innerWidth * .12), .975);
-      animate(0, 1, 300);
+      paint(entry.sign * Math.min(76, innerWidth * .08), .988);
+      animate(0, 1, 185);
     }
   }, [p.media?.id, p.ready, folder?.overview]);
 

@@ -62,7 +62,7 @@ dialog.folder-overview[open] {display:flex;flex-direction:column}
 .thumb-loading {width:18px;height:2px;background:#30363d}
 @keyframes tile-in {from{opacity:0;scale:.95}to{opacity:1;scale:1}}
 .slide-controls {
-  position:absolute; bottom:24px; left:50%; transform:translateX(-50%); padding:5px; gap:3px;
+  user-select:none; position:absolute; bottom:24px; left:50%; transform:translateX(-50%); padding:5px; gap:3px;
   z-index:30; border:1px solid var(--glass-edge); border-radius:12px; background:#14181cef;
   box-shadow:0 6px 30px #0006; font:12px var(--mono); color:#eef0f3; transition:opacity .2s;
 }
@@ -70,4 +70,4 @@ dialog.folder-overview[open] {display:flex;flex-direction:column}
 .slide-controls svg {width:18px;height:18px}
 .slide-controls span {padding:0 10px;color:var(--accent)}
 .slide-controls select {padding:0 5px}
-@media (hover:hover) { .focus-view .slide-controls:not(:hover,:focus-within) {opacity:0} }
+@media (hover:hover) { .focus-view .slide-controls:not(:hover,:focus-within,:has(select:open)) {opacity:0} }

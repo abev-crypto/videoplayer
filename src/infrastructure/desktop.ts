@@ -69,6 +69,7 @@ export const desktop: DesktopAPI = {
   releaseMedia: (id) => native("release_media", { id }),
   retainMedia: async id => source(await native<MediaInfo>("retain_media", { id })),
   listSiblingVideos: (id) => native<SiblingVideo[]>("list_sibling_videos", { id, mixed: true }),
+  prepareNextImage: (id, name) => native("prepare_next_image", { id, name }),
   siblingThumbnail: async (id, name, operationId) =>
     convertFileSrc(await native<string>("sibling_thumbnail", { id, name, operationId })),
   pickSlideImages: () => native<string[]>("pick_slide_images"),

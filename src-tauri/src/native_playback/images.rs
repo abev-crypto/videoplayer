@@ -16,7 +16,7 @@ struct Decoded {
     path: PathBuf,
     result: Option<Result<(u32, u32, Vec<u8>), String>>,
     // Dropped only after the consumer releases the decoded CPU pixels. This
-    // backpressure permits one64MiB CPU frame, not another decoding in parallel.
+    // backpressure permits one 64 MiB foreground frame.
     _finished: Option<SyncSender<()>>,
 }
 pub struct Images {
@@ -36,8 +36,8 @@ pub struct Images {
 impl Images {
     pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (sender, jobs) = mpsc::sync_channel::<PathBuf>(4);
-        // Two GPU frames128MiB +one decoding/completed CPU frame64MiB.
-        // There is no retained CPU LRU and no speculative decode allocation.
+        // The foreground worker holds one CPU frame. Lookahead is separately
+        // limited to a single still and never queues work on this thread.
         let (results_sender, results) = mpsc::sync_channel(1);
         let targets = Arc::new(Mutex::new(HashSet::new()));
         let worker_targets = targets.clone();
@@ -61,7 +61,7 @@ impl Images {
                     wake();
                     continue;
                 }
-                let result = decode(&path);
+                let result = super::lookahead::load(&path);
                 let (finished, wait) = mpsc::sync_channel(0);
                 if results_sender
                     .send(Decoded {

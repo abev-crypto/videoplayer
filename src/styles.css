@@ -1491,7 +1491,7 @@ dialog::backdrop {
 .marker-edit-dialog footer { display:flex;align-items:center;justify-content:flex-end;gap:10px; }
 .marker-edit-dialog footer>select { margin-right:auto; }
 .app.is-overlay { grid-template-rows:minmax(0,1fr); }
-.app.is-overlay > .video-stage { grid-row:1; min-height:0; height:100%; }
+.app.is-overlay > .review-area { grid-row:1; min-height:0; height:100%; }
 .app.is-overlay > .topbar { position:absolute;display:flex;top:0;bottom:auto;left:0;right:0;height:36px;z-index:40;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-100%); }
 .app.is-overlay.header-visible > .topbar { opacity:1;visibility:visible;pointer-events:auto;transform:none; }
 .app.is-overlay.external-tabs > .topbar { display:flex;position:absolute;top:0;bottom:auto;left:0;right:0;height:36px;opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:none;z-index:45; }

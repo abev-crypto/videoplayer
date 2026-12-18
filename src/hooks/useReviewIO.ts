@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import { normalizeReview, validLoop } from "../domain/review";
 import type { NormalizedCrop } from "../domain/geometry";
 import { desktop } from "../infrastructure/desktop";
+import { captureReference, type Point } from "../infrastructure/workspace";
 import type { Player } from "./usePlayer";
 import { activeAnnotations } from "../domain/annotations";
 import type { ExportRequest, ImageExportOptions } from "../shared/contracts";
@@ -21,19 +22,19 @@ export function useReviewIO(
   const nativeExports = useRef(new Set<Promise<unknown>>());
   const closing = useRef(false);
   latest.current = player;
-  const requestFor = (kind: ExportRequest["kind"]): ExportRequest => {
+  const requestFor = (kind: ExportRequest["kind"], time = latest.current.time): ExportRequest => {
     const p = latest.current;
     return {
       mediaId: p.media!.id,
       kind,
-      time: Math.min(p.time, Math.max(0, p.media!.duration - 0.001)),
+      time: Math.min(time, Math.max(0, p.media!.duration - 0.001)),
       start: p.review.loop.start,
       end: p.review.loop.end,
       crop,
       annotations: annotationsEnabled
         ? activeAnnotations(
             p.review.annotations ?? [],
-            p.time,
+            time,
             p.media!.duration,
           )
         : [],
@@ -114,6 +115,21 @@ export function useReviewIO(
     });
   };
 
+  // Freeze time, source, crop and annotations on pointer-down, even during playback.
+  const prepareReference = (kind: "png" | "gif") => {
+    const p = latest.current;
+    if (closing.current || !p.media || p.busy || exports.current || (p.media.sequence && !p.ready)) return;
+    const request = requestFor(kind, p.getSnapshot().time);
+    return (point?: Point) => {
+      const current = latest.current;
+      if (closing.current || current.media?.id !== request.mediaId || current.busy || exports.current) return;
+      return runExport(kind === "gif" ? "Making Canvas GIF…" : "Capturing frame…", request, async (value, operation) => {
+        const path = await waitForExport(operation, captureReference(value, point));
+        return "Saved: " + path;
+      });
+    };
+  };
+
   const copyFrame = async () => {
     const p = latest.current;
     if (closing.current || !p.media || p.busy || exports.current) return;
@@ -175,5 +191,5 @@ export function useReviewIO(
       if (serial === importSerial.current) p.setBusy(null);
     }
   };
-  return { exportPending: exports.current, getPendingExport: () => exports.current, cancelExport, beforeClose, cancelClose, exportMedia, saveImage, saveScreenshot: () => captureScreenshot(true), exportReview, importReview, copyFrame };
+  return { exportPending: exports.current, getPendingExport: () => exports.current, cancelExport, beforeClose, cancelClose, exportMedia, saveImage, saveScreenshot: () => captureScreenshot(true), exportReview, importReview, copyFrame, prepareReference };
 }

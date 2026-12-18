@@ -28,6 +28,8 @@ export function useFolderNavigation(player: Player, openPath: (path: string) => 
     return slides?.findIndex(f => f.path.toLowerCase() === normalized) ?? -1;
   }, [slides, path]);
   const sequence = slideIndex >= 0 ? slides : null;
+  const travel = useRef<-1 | 1>(1);
+  const lastScan = useRef({ at: -Infinity, refresh: -1 });
   const direction = useRef<{path: string; sign: -1 | 1} | null>(null);
   const canBrowse = useMemo(() => !!path && files.some(f => f.path === path), [path, files]);
   useEffect(() => { setOverview(false); }, [player.media?.id]);
@@ -37,9 +39,14 @@ export function useFolderNavigation(player: Player, openPath: (path: string) => 
   useEffect(() => {
     const id = player.media?.id;
     if (!id || player.media?.sequence) return;
+    // Reuse a recent listing while stepping through it. Opening the overview
+    // always refreshes, including right after a file is added or removed.
+    if (canBrowse && lastScan.current.refresh === refresh && performance.now() - lastScan.current.at < 5000) return;
     let stopped = false;
     void desktop.listSiblingVideos(id).then(files => {
-      if (!stopped) setListing(files);
+      if (stopped) return;
+      lastScan.current = { at: performance.now(), refresh };
+      setListing(files);
     }).catch(reason => { if (!stopped) { setListing([]); latest.current.player.report(reason); } });
     return () => { stopped = true; };
   }, [player.media?.id, refresh]);
@@ -56,6 +63,25 @@ export function useFolderNavigation(player: Player, openPath: (path: string) => 
       next: path ? adjacentVideo(group, path, 1) : null,
     };
   }, [files, images, path, still, sequence, slideIndex]);
+  const hint = sequence && !paused ? next : travel.current === 1 ? next : previous;
+  const hinted = useRef<string | null>(null);
+  useEffect(() => {
+    if (player.busy) return;
+    const id = player.media?.id;
+    const local = still && player.imageBackend === "native" && path && hint &&
+      path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1) + hint.name === hint.path;
+    if (!local || !id || !hint) {
+      if (hinted.current) void desktop.prepareNextImage(hinted.current, null).catch(() => {});
+      hinted.current = null;
+      return;
+    }
+    if (!player.ready || overview) return;
+    const timer = window.setTimeout(() => {
+      hinted.current = id;
+      void desktop.prepareNextImage(id, hint.name).catch(() => {});
+    }, 65);
+    return () => clearTimeout(timer);
+  }, [player.media?.id, player.imageBackend, player.ready, player.busy, overview, path, still, hint]);
   const items = useRef({ previous, next });
   const pendingPlay = useRef<{ path: string; fromStart: boolean } | null>(null);
   const opening = useRef(false);
@@ -65,6 +91,7 @@ export function useFolderNavigation(player: Player, openPath: (path: string) => 
     if (active.busy || opening.current) return false;
     if (active.media?.path === file.path) return true;
     opening.current = true;
+    travel.current = sign ?? 1;
     direction.current = sign ? { path: file.path, sign } : null;
     pendingPlay.current = (active.playing || autoplay) && !(file.image ?? isStillImagePath(file.path))
       ? { path: file.path, fromStart: autoplay } : null;
@@ -102,7 +129,7 @@ export function useFolderNavigation(player: Player, openPath: (path: string) => 
   useEffect(() => {
     if (!sequence || paused || overview || choosing || player.busy || !player.ready) return;
     const timer = window.setInterval(() => {
-      if (!document.querySelector("dialog[open],.frame-context-menu,details[open]"))
+      if (!document.querySelector("dialog[open],.frame-context-menu,details[open],.slide-controls :is(select:open)"))
         void openAdjacent(1).catch(latest.current.player.report);
     }, seconds * 1000);
     return () => clearInterval(timer);

@@ -237,7 +237,7 @@ pub fn save_screenshot(state:&AppState,app:&AppHandle,request:&ExportRequest,nam
 pub(crate) fn save_screenshot_to_folder(state:&AppState,request:&ExportRequest,name:&crate::screenshot_settings::ScreenshotName,folder:&Path)->Result<PathBuf,String>{
     save_screenshot_to_folder_cancellable(state,request,name,folder,None)
 }
-fn save_screenshot_to_folder_cancellable(state:&AppState,request:&ExportRequest,name:&crate::screenshot_settings::ScreenshotName,folder:&Path,cancellation:Option<&Cancellation>)->Result<PathBuf,String>{
+pub(crate) fn save_screenshot_to_folder_cancellable(state:&AppState,request:&ExportRequest,name:&crate::screenshot_settings::ScreenshotName,folder:&Path,cancellation:Option<&Cancellation>)->Result<PathBuf,String>{
     let result=(||{
         cancellation::check(cancellation)?;
         let (session,source,media)=selected_source(state,request,cancellation)?;
@@ -312,7 +312,7 @@ fn frame_image_cancellable(
 fn write_export(state:&AppState,source:&Path,request:&ExportRequest,plan:ExportPlan,destination:&Path)->Result<(),String>{
     write_export_cancellable(state,source,request,plan,destination,None)
 }
-fn write_export_cancellable(
+pub(crate) fn write_export_cancellable(
     state: &AppState,
     source: &Path,
     request: &ExportRequest,
@@ -410,7 +410,10 @@ fn write_export_cancellable(
                 .crop_filter
                 .map(|value| format!("{value},"))
                 .unwrap_or_default();
-            let filter = format!("[0:v:0]{crop}fps=12,scale='min(960,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a[out]");
+            // Bound palette generation itself to I/O. An output -t alone can
+            // otherwise queue every frame up to EOF while waiting for the palette.
+            let length = plan.length.ok_or("Missing GIF range.")?;
+            let filter = format!("[0:v:0]trim=duration={length:.9},{crop}fps=12,scale='min(960,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a[out]");
             args.extend(arguments(&[
                 "-filter_complex",
                 &filter,
